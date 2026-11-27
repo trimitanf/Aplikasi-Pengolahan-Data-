@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Iklan\AturanKonversiController;
 use App\Http\Controllers\Iklan\AturanPemetaanController;
+use App\Http\Controllers\Iklan\AuditLogController;
 use App\Http\Controllers\Iklan\DashboardController;
 use App\Http\Controllers\Iklan\DatasetController;
 use App\Http\Controllers\Iklan\DatasetEvaluationController;
@@ -16,6 +17,11 @@ use App\Http\Controllers\Iklan\RekapController;
 use App\Http\Controllers\Iklan\ReportEvaluatorController;
 use App\Http\Controllers\Iklan\StandardisasiController;
 use App\Http\Controllers\Iklan\TargetIkuController;
+use App\Http\Controllers\Penandaan\Admin\PenandaanAturanStandarisasiController;
+use App\Http\Controllers\Penandaan\Admin\PenandaanKamusKategoriController;
+use App\Http\Controllers\Penandaan\Admin\PenandaanPenggunaController;
+use App\Http\Controllers\Penandaan\Admin\PenandaanReportEvaluatorController;
+use App\Http\Controllers\Penandaan\Admin\PenandaanTargetIkuController;
 use App\Http\Controllers\Penandaan\PenandaanDashboardController;
 use App\Http\Controllers\Penandaan\PenandaanDatasetController;
 use App\Http\Controllers\Penandaan\PenandaanRekapController;
@@ -35,7 +41,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     Route::get('/', function () {
-        if (auth()->check() && auth()->user()->isEvaluatorPenandaan()) {
+        if (auth()->check() && (auth()->user()->isEvaluatorPenandaan() || auth()->user()->isAdminPenandaan())) {
             return redirect()->route('penandaan.dashboard');
         }
 
@@ -94,12 +100,21 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/rekap/export', [RekapController::class, 'export'])->name('rekap.export');
     });
 
-    // Modul Pengawasan Penandaan (Khusus Admin & Evaluator Penandaan)
+    // Modul Pengawasan Penandaan (Khusus Admin Utama, Admin Penandaan & Evaluator Penandaan)
     Route::prefix('penandaan')->name('penandaan.')->middleware('access.penandaan')->group(function () {
         Route::get('/dashboard', [PenandaanDashboardController::class, 'index'])->name('dashboard');
         Route::get('/dataset', [PenandaanDatasetController::class, 'index'])->name('dataset.index');
         Route::get('/standarisasi', [PenandaanStandardisasiController::class, 'index'])->name('standarisasi.index');
         Route::get('/rekap', [PenandaanRekapController::class, 'index'])->name('rekap.index');
+
+        // Menu Khusus Administrator Pengawasan Penandaan
+        Route::prefix('admin')->name('admin.')->middleware('admin.penandaan')->group(function () {
+            Route::get('/report-evaluator', [PenandaanReportEvaluatorController::class, 'index'])->name('report-evaluator.index');
+            Route::get('/kamus-kategori', [PenandaanKamusKategoriController::class, 'index'])->name('kamus-kategori.index');
+            Route::get('/aturan-standarisasi', [PenandaanAturanStandarisasiController::class, 'index'])->name('aturan-standarisasi.index');
+            Route::get('/target-iku', [PenandaanTargetIkuController::class, 'index'])->name('target-iku.index');
+            Route::get('/pengguna', [PenandaanPenggunaController::class, 'index'])->name('pengguna.index');
+        });
     });
 
     // Menu Khusus Administrator
@@ -144,5 +159,8 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
         Route::post('/pengaturan/target-iku', [PengaturanController::class, 'updateTargetIku'])->name('pengaturan.target-iku.update');
+
+        // 5. Log Aktivitas / Audit Trail
+        Route::get('/audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
     });
 });

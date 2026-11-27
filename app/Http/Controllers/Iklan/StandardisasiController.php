@@ -8,6 +8,7 @@ use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\MasterKode;
 use App\Models\Upt;
+use App\Services\AuditLogger;
 use App\Services\Iklan\DashboardService;
 use App\Services\Iklan\ExportStandardisasiService;
 use App\Services\Iklan\StandardizationService;
@@ -455,6 +456,14 @@ class StandardisasiController extends Controller
         try {
             $result = $this->standardizationService->finalizeDataset($dataset);
             DashboardService::bumpCacheVersion();
+
+            AuditLogger::log(
+                'dataset.finalized',
+                "Memfinalkan dataset '{$dataset->nama_file_asli}' ({$result['total']} baris data, No. {$result['start_no']} s.d. {$result['end_no']}).",
+                'iklan',
+                $dataset,
+                ['total' => $result['total'], 'start_no' => $result['start_no'], 'end_no' => $result['end_no']]
+            );
 
             return redirect()->route('dataset.show', $dataset)
                 ->with('status', "Dataset berhasil difinalkan! Nomor resmi telah diterbitkan dari No. {$result['start_no']} s.d. {$result['end_no']} ({$result['total']} baris data).");

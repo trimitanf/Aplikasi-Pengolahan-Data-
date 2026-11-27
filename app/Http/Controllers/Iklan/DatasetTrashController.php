@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Iklan;
 
 use App\Http\Controllers\Controller;
 use App\Models\Dataset;
+use App\Services\AuditLogger;
 use App\Services\Iklan\DashboardService;
 use App\Services\Iklan\DatasetService;
 use Illuminate\Http\RedirectResponse;
@@ -100,6 +101,13 @@ class DatasetTrashController extends Controller
 
         DashboardService::bumpCacheVersion();
 
+        AuditLogger::log(
+            'dataset.restored',
+            "Memulihkan dataset '{$dataset->nama_file_asli}' dari Kotak Sampah.",
+            'iklan',
+            $dataset
+        );
+
         return redirect()->back()
             ->with('status', "Dataset '{$dataset->nama_file_asli}' berhasil dipulihkan dari Kotak Sampah.");
     }
@@ -137,6 +145,14 @@ class DatasetTrashController extends Controller
         $this->datasetService->forceDelete($dataset);
 
         DashboardService::bumpCacheVersion();
+
+        AuditLogger::log(
+            'dataset.force_deleted',
+            "Menghapus permanen dataset '{$namaFile}'.",
+            'iklan',
+            null,
+            ['deleted_dataset_id' => $id, 'nama_file' => $namaFile]
+        );
 
         return redirect()->back()
             ->with('status', "Dataset '{$namaFile}' telah dihapus permanen dari sistem.");

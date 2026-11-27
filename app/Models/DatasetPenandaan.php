@@ -68,7 +68,7 @@ class DatasetPenandaan extends Model
             return false;
         }
 
-        if ($user->isAdmin()) {
+        if ($user->canManagePenandaan()) {
             return true;
         }
 

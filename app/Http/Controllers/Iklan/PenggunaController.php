@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Iklan;
 
 use App\Http\Controllers\Controller;
-
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -42,6 +42,7 @@ class PenggunaController extends Controller
         $stats = [
             'total_user' => User::count(),
             'total_admin' => User::where('role', 'admin')->count(),
+            'total_admin_penandaan' => User::where('role', 'admin_penandaan')->count(),
             'total_evaluator' => User::where('role', 'evaluator')->count(),
             'total_evaluator_penandaan' => User::where('role', 'evaluator_penandaan')->count(),
             'total_aktif' => User::where('is_active', true)->count(),
@@ -88,7 +89,7 @@ class PenggunaController extends Controller
                 'unique:users,username',
             ],
             'password' => ['required', 'string', 'min:6'],
-            'role' => ['required', 'string', 'in:admin,evaluator,evaluator_penandaan'],
+            'role' => ['required', 'string', 'in:admin,admin_penandaan,evaluator,evaluator_penandaan'],
             'is_active' => ['nullable'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
@@ -101,13 +102,21 @@ class PenggunaController extends Controller
             'role.in' => 'Role yang dipilih tidak valid.',
         ]);
 
-        User::create([
+        $newUser = User::create([
             'name' => $validated['name'],
             'username' => $validated['username'],
             'password' => Hash::make($validated['password']),
             'role' => $validated['role'],
             'is_active' => $request->boolean('is_active', true),
         ]);
+
+        AuditLogger::log(
+            'user.created',
+            "Menambahkan akun '{$newUser->username}' dengan role {$newUser->role}.",
+            'admin',
+            $newUser,
+            ['role' => $newUser->role, 'is_active' => $newUser->is_active]
+        );
 
         return redirect()->route('pengguna.index')
             ->with('status', "Pengguna '{$validated['name']}' dengan role ".strtoupper($validated['role'])." berhasil ditambahkan.");
@@ -139,7 +148,7 @@ class PenggunaController extends Controller
                 Rule::unique('users', 'username')->ignore($pengguna->id),
             ],
             'password' => ['nullable', 'string', 'min:6'],
-            'role' => ['required', 'string', 'in:admin,evaluator,evaluator_penandaan'],
+            'role' => ['required', 'string', 'in:admin,admin_penandaan,evaluator,evaluator_penandaan'],
             'is_active' => ['nullable'],
         ], [
             'name.required' => 'Nama lengkap wajib diisi.',
@@ -174,6 +183,14 @@ class PenggunaController extends Controller
 
         $pengguna->update($data);
 
+        AuditLogger::log(
+            'user.updated',
+            "Memperbarui data akun '{$pengguna->username}' (role: {$pengguna->role}, aktif: ".($pengguna->is_active ? 'ya' : 'tidak').').',
+            'admin',
+            $pengguna,
+            ['role' => $pengguna->role, 'is_active' => $pengguna->is_active, 'password_changed' => ! empty($validated['password'])]
+        );
+
         return redirect()->route('pengguna.index')
             ->with('status', "Data pengguna '{$pengguna->name}' berhasil diperbarui.");
     }
@@ -199,7 +216,17 @@ class PenggunaController extends Controller
         }
 
         $nama = $pengguna->name;
+        $targetUsername = $pengguna->username;
+        $targetId = $pengguna->id;
         $pengguna->delete();
+
+        AuditLogger::log(
+            'user.deleted',
+            "Menghapus akun '{$targetUsername}' ({$nama}).",
+            'admin',
+            null,
+            ['deleted_user_id' => $targetId, 'deleted_username' => $targetUsername]
+        );
 
         return redirect()->route('pengguna.index')
             ->with('status', "Pengguna '{$nama}' berhasil dihapus dari sistem.");

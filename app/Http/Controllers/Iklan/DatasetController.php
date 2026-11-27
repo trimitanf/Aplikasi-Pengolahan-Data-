@@ -13,6 +13,7 @@ use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\Upt;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\Iklan\DashboardService;
 use App\Services\Iklan\DatasetService;
 use App\Services\Iklan\SiptDatasetReader;
@@ -276,6 +277,14 @@ class DatasetController extends Controller
         }
 
         DashboardService::bumpCacheVersion();
+
+        AuditLogger::log(
+            'dataset.uploaded',
+            "Mengunggah dataset '{$namaFileAsli}' ({$dataset->komoditi} {$dataset->periode_bulan}/{$dataset->periode_tahun}).",
+            'iklan',
+            $dataset,
+            ['komoditi' => $dataset->komoditi, 'periode_tahun' => $dataset->periode_tahun]
+        );
 
         return redirect()->route('dataset.show', $dataset)
             ->with('status', "File '{$namaFileAsli}' berhasil diunggah dan diproses oleh sistem.");
@@ -762,6 +771,14 @@ class DatasetController extends Controller
 
             DashboardService::bumpCacheVersion();
 
+            AuditLogger::log(
+                'dataset.deleted',
+                "Memindahkan dataset '{$namaFile}'{$sesiInfo} ke Kotak Sampah.",
+                'iklan',
+                $dataset,
+                ['is_final' => $isFinal, 'hapus_grup' => true]
+            );
+
             return redirect()->route('dataset.index')
                 ->with('status', "Dataset '{$namaFile}'{$sesiInfo} berhasil dipindahkan ke Kotak Sampah.");
         }
@@ -771,6 +788,14 @@ class DatasetController extends Controller
         $info = $isFinal ? ' (Status Final)' : '';
 
         DashboardService::bumpCacheVersion();
+
+        AuditLogger::log(
+            'dataset.deleted',
+            "Memindahkan dataset '{$namaFile}'{$info} ke Kotak Sampah.",
+            'iklan',
+            $dataset,
+            ['is_final' => $isFinal]
+        );
 
         return redirect()->route('dataset.index')
             ->with('status', "Dataset '{$namaFile}'{$info} berhasil dipindahkan ke Kotak Sampah.");

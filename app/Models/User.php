@@ -41,6 +41,11 @@ class User extends Authenticatable
         return $this->role === 'admin';
     }
 
+    public function isAdminPenandaan(): bool
+    {
+        return $this->role === 'admin_penandaan';
+    }
+
     public function isEvaluator(): bool
     {
         return $this->role === 'evaluator';
@@ -56,9 +61,14 @@ class User extends Authenticatable
         return $this->isAdmin() || $this->isEvaluator();
     }
 
+    public function canManagePenandaan(): bool
+    {
+        return $this->isAdmin() || $this->isAdminPenandaan();
+    }
+
     public function canAccessPenandaan(): bool
     {
-        return $this->isAdmin() || $this->isEvaluatorPenandaan();
+        return $this->isAdmin() || $this->isAdminPenandaan() || $this->isEvaluatorPenandaan();
     }
 
     public function dataMentah(): HasMany

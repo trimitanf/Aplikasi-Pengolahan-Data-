@@ -12,6 +12,7 @@ class PenandaanFrameworkTest extends TestCase
     use RefreshDatabase;
 
     protected User $admin;
+    protected User $adminPenandaan;
     protected User $evaluatorIklan;
     protected User $evaluatorPenandaan;
 
@@ -40,6 +41,14 @@ class PenandaanFrameworkTest extends TestCase
             'username' => 'eval_penandaan',
             'password' => Hash::make('password123'),
             'role' => 'evaluator_penandaan',
+            'is_active' => true,
+        ]);
+
+        $this->adminPenandaan = User::create([
+            'name' => 'Admin Penandaan OTSK',
+            'username' => 'admin_penandaan_test',
+            'password' => Hash::make('password123'),
+            'role' => 'admin_penandaan',
             'is_active' => true,
         ]);
     }
@@ -152,5 +161,91 @@ class PenandaanFrameworkTest extends TestCase
         $pageResponse->assertOk();
         $pageResponse->assertSee('Staf Baru Penandaan');
         $pageResponse->assertSee('Evaluator Penandaan');
+    }
+
+    public function test_admin_penandaan_dapat_mengakses_admin_penandaan_dan_ditolak_di_iklan(): void
+    {
+        // Dapat mengakses seluruh halaman operasional dan admin penandaan
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.dashboard'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.dataset.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.standarisasi.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.rekap.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.admin.report-evaluator.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.admin.kamus-kategori.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.admin.aturan-standarisasi.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.admin.target-iku.index'))->assertOk();
+        $this->actingAs($this->adminPenandaan)->get(route('penandaan.admin.pengguna.index'))
+            ->assertOk()
+            ->assertSee('Admin Penandaan OTSK')
+            ->assertSee('Evaluator Penandaan OTSK');
+
+        // Ditolak 403 saat mencoba mengakses modul Iklan maupun menu Admin Iklan/Utama
+        $this->actingAs($this->adminPenandaan)->get(route('dashboard'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('dataset.index'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('kamus-kode.index'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('aturan-konversi.index'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('target-iku.index'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('report-evaluator.index'))->assertStatus(403);
+        $this->actingAs($this->adminPenandaan)->get(route('pengguna.index'))->assertStatus(403);
+
+        // Sidebar admin_penandaan menampilkan menu admin penandaan dan menyembunyikan rute iklan
+        $sidebarResponse = $this->actingAs($this->adminPenandaan)->get(route('penandaan.dashboard'));
+        $sidebarResponse->assertSee('Menu Admin Penandaan');
+        $sidebarResponse->assertSee(route('penandaan.admin.kamus-kategori.index'));
+        $sidebarResponse->assertSee(route('penandaan.admin.aturan-standarisasi.index'));
+        $sidebarResponse->assertDontSee(route('dataset.index'));
+        $sidebarResponse->assertDontSee(route('kamus-kode.index'));
+    }
+
+    public function test_evaluator_ditolak_mengakses_laman_admin_penandaan(): void
+    {
+        foreach ([
+            'penandaan.admin.report-evaluator.index',
+            'penandaan.admin.kamus-kategori.index',
+            'penandaan.admin.aturan-standarisasi.index',
+            'penandaan.admin.target-iku.index',
+            'penandaan.admin.pengguna.index',
+        ] as $routeName) {
+            $this->actingAs($this->evaluatorPenandaan)->get(route($routeName))->assertStatus(403);
+            $this->actingAs($this->evaluatorIklan)->get(route($routeName))->assertStatus(403);
+        }
+    }
+
+    public function test_redirect_root_dan_login_untuk_admin_penandaan(): void
+    {
+        $this->actingAs($this->adminPenandaan)->get('/')
+            ->assertRedirect(route('penandaan.dashboard'));
+
+        auth()->logout();
+        session()->flush();
+
+        $response = $this->post(route('login.post'), [
+            'username' => 'admin_penandaan_test',
+            'password' => 'password123',
+        ]);
+
+        $response->assertRedirect(route('penandaan.dashboard'));
+    }
+
+    public function test_kelola_pengguna_dapat_mendaftarkan_dan_memfilter_admin_penandaan(): void
+    {
+        $response = $this->actingAs($this->admin)->post(route('pengguna.store'), [
+            'name' => 'PIC Admin Penandaan',
+            'username' => 'pic_admin_penandaan',
+            'password' => 'password123',
+            'role' => 'admin_penandaan',
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect(route('pengguna.index'));
+        $this->assertDatabaseHas('users', [
+            'username' => 'pic_admin_penandaan',
+            'role' => 'admin_penandaan',
+        ]);
+
+        $pageResponse = $this->actingAs($this->admin)->get(route('pengguna.index', ['role' => 'admin_penandaan']));
+        $pageResponse->assertOk();
+        $pageResponse->assertSee('PIC Admin Penandaan');
+        $pageResponse->assertSee('Admin Penandaan');
     }
 }

@@ -33,15 +33,18 @@ class DashboardService
     }
 
     /**
-     * Get complete dashboard metrics for given year, commodity, and optional UPT (cached for 5 minutes).
+     * Get complete dashboard metrics for given year, commodity, optional UPT, and optional search keyword (cached for 5 minutes).
      */
-    public function getMetrics(int $tahun, string $komoditi = 'SEMUA', ?int $uptKode = null): array
+    public function getMetrics(int $tahun, string $komoditi = 'SEMUA', ?int $uptKode = null, ?string $cari = null): array
     {
         $version = static::getCacheVersion();
         $cacheKey = "dashboard_metrics_v{$version}_{$tahun}_{$komoditi}_" . ($uptKode ?? 'all');
+        if ($cari !== null && $cari !== '') {
+            $cacheKey .= '_' . md5($cari);
+        }
 
-        $metrics = Cache::remember($cacheKey, 300, function () use ($tahun, $komoditi, $uptKode) {
-            return $this->computeMetrics($tahun, $komoditi, $uptKode);
+        $metrics = Cache::remember($cacheKey, 300, function () use ($tahun, $komoditi, $uptKode, $cari) {
+            return $this->computeMetrics($tahun, $komoditi, $uptKode, $cari);
         });
 
         // Selalu pasang daftar UPT live agar tidak terdegradasi menjadi __PHP_Incomplete_Class oleh serialisasi cache
@@ -51,9 +54,9 @@ class DashboardService
     }
 
     /**
-     * Compute complete dashboard metrics for given year, commodity, and optional UPT.
+     * Compute complete dashboard metrics for given year, commodity, optional UPT, and optional search keyword.
      */
-    public function computeMetrics(int $tahun, string $komoditi = 'SEMUA', ?int $uptKode = null): array
+    public function computeMetrics(int $tahun, string $komoditi = 'SEMUA', ?int $uptKode = null, ?string $cari = null): array
     {
         // 1. Base query for finalized data in the year
         $baseQuery = DataIklan::where('periode_tahun', $tahun)
@@ -63,6 +66,18 @@ class DashboardService
 
         if ($uptKode !== null) {
             $baseQuery->where('upt', $uptKode);
+        }
+
+        if ($cari !== null && $cari !== '') {
+            $keyword = '%'.$cari.'%';
+            $baseQuery->where(function ($q) use ($keyword) {
+                $q->where('no', 'like', $keyword)
+                    ->orWhereHas('dataMentah', function ($m) use ($keyword) {
+                        $m->where('nama_produk', 'like', $keyword)
+                            ->orWhere('nomor_izin_edar', 'like', $keyword)
+                            ->orWhere('upt', 'like', $keyword);
+                    });
+            });
         }
 
         // Clone for commodity filtering
@@ -217,6 +232,7 @@ class DashboardService
                 'tahun' => $tahun,
                 'komoditi' => $komoditi,
                 'upt_kode' => $uptKode,
+                'cari' => $cari,
             ],
             'available_years' => $availableYears,
             'year_breakdown' => $yearBreakdown,

@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'admin.penandaan' => \App\Http\Middleware\EnsureUserIsAdminPenandaan::class,
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'access.iklan' => \App\Http\Middleware\EnsureUserCanAccessIklan::class,
             'access.penandaan' => \App\Http\Middleware\EnsureUserCanAccessPenandaan::class,

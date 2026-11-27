@@ -424,4 +424,64 @@ class DashboardTest extends TestCase
         $response->assertSee('Capaian: 100,00%');
         $response->assertDontSee('Capaian: 149,25%');
     }
+
+    public function test_dashboard_hides_excel_button_and_filters_by_search_bar(): void
+    {
+        $raw2 = DataMentah::create([
+            'dataset_id' => $this->dataset->id,
+            'evaluator_id' => $this->evaluator->id,
+            'nomor_baris' => 2,
+            'no' => 2,
+            'upt' => 'Surabaya',
+            'nama_produk' => 'Kapsul Herbal Unik XYZ',
+            'nomor_izin_edar' => 'TR999888777',
+            'jenis_produk' => 'Obat Tradisional',
+            'hasil_evaluasi' => 'TMK',
+        ]);
+
+        DataIklan::create([
+            'dataset_id' => $this->dataset->id,
+            'data_mentah_id' => $this->dataMentah->id,
+            'evaluator_id' => $this->evaluator->id,
+            'no' => 1,
+            'upt' => 1,
+            'periode_bulan' => 7,
+            'periode_tahun' => 2026,
+            'jenis_produk' => 1,
+            'hasil_evaluasi' => 1,
+            'is_final' => true,
+        ]);
+
+        DataIklan::create([
+            'dataset_id' => $this->dataset->id,
+            'data_mentah_id' => $raw2->id,
+            'evaluator_id' => $this->evaluator->id,
+            'no' => 2,
+            'upt' => 30,
+            'periode_bulan' => 7,
+            'periode_tahun' => 2026,
+            'jenis_produk' => 1,
+            'hasil_evaluasi' => 2,
+            'is_final' => true,
+        ]);
+
+        DashboardService::bumpCacheVersion();
+
+        $response = $this->actingAs($this->evaluator)->get(route('dashboard', ['tahun' => 2026]));
+        $response->assertOk();
+        $response->assertDontSee('Ekspor Excel');
+        $response->assertSee('name="cari"', false);
+
+        // Filter menggunakan search bar untuk produk tertentu
+        $filtered = $this->actingAs($this->evaluator)->get(route('dashboard', [
+            'tahun' => 2026,
+            'cari' => 'Herbal Unik XYZ',
+        ]));
+        $filtered->assertOk();
+
+        $metrics = app(DashboardService::class)->computeMetrics(2026, 'SEMUA', null, 'Herbal Unik XYZ');
+        $this->assertEquals(1, $metrics['kpi']['total_pengawasan']);
+        $this->assertEquals(0, $metrics['kpi']['mk']);
+        $this->assertEquals(1, $metrics['kpi']['tmk']);
+    }
 }

@@ -74,8 +74,8 @@
         /* Saat menyiapkan snapshot chart sebelum dialog print dibuka
            Ukuran landscape @2x DPI: proporsional dengan grid landscape A4 */
         body.preparing-print-snapshot .print-pie-canvas-wrap {
-            width: 100px !important;
-            height: 100px !important;
+            width: 180px !important;
+            height: 135px !important;
         }
         body.preparing-print-snapshot .print-trend-canvas-wrap {
             /* Landscape: kolom kiri ~60% dari 257mm ≈ ~154mm → 580px @2x */
@@ -136,7 +136,7 @@
             box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.08) !important;
         }
 
-        /* Baris 2: Donut Chart (4fr) & Top UPT TMK (8fr) */
+        /* Baris 2: 3 Pie Chart Sejajar — Jumlah Iklan (4fr) & Kepatuhan OBA & SK (8fr) */
         .grid-row-2 {
             display: grid !important;
             grid-template-columns: minmax(0, 4fr) minmax(0, 8fr) !important;
@@ -147,7 +147,7 @@
             box-sizing: border-box !important;
         }
 
-        /* Baris 3: Tren Bulanan (7fr) & Pelanggaran TMK (5fr) */
+        /* Baris 3: UPT TMK Tertinggi (7fr) & Pelanggaran TMK (5fr) */
         .grid-row-3 {
             display: grid !important;
             grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) !important;
@@ -398,12 +398,12 @@
                 align-items: stretch !important;
             }
             .print-pie-canvas-wrap {
-                width: 95px !important;
-                height: 95px !important;
-                min-width: 95px !important;
-                max-width: 95px !important;
-                min-height: 95px !important;
-                max-height: 95px !important;
+                width: 180px !important;
+                height: 135px !important;
+                min-width: 180px !important;
+                max-width: 180px !important;
+                min-height: 135px !important;
+                max-height: 135px !important;
                 margin: 2px auto !important;
             }
             .print-pie-canvas-wrap .text-2xl {
@@ -536,7 +536,7 @@
                         Direktorat Pengawasan Obat Tradisional dan Suplemen Kesehatan
                     </h2>
                     <p class="text-[10.5px] font-extrabold text-[#2563EB] leading-snug pt-0.5">
-                        Laporan Eksekutif Pengawasan Iklan OTSK — Tahun {{ $tahun }} ({{ $komoditiLabel }})
+                        Laporan Pengawasan Iklan OTSK Tahun {{ $tahun }}
                     </p>
                 </div>
             </div>
@@ -584,7 +584,7 @@
         <!-- Filter & Header Actions Toolbar -->
         <x-card class="dash-card overflow-visible! no-print" style="width: 100%; min-width: 0; box-sizing: border-box;">
             <form method="GET" action="{{ route('dashboard') }}" class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
                     <!-- Tahun Pengawasan -->
                     <div class="space-y-1">
                         <label for="selectTahunPengawasan" class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
@@ -647,6 +647,26 @@
                             @endif
                         </select>
                     </div>
+
+                    <!-- Search Bar Filter -->
+                    <div class="space-y-1">
+                        <label for="inputCariDashboard" class="block text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                            Cari Data
+                        </label>
+                        <div class="relative">
+                            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            <input
+                                id="inputCariDashboard"
+                                type="text"
+                                name="cari"
+                                value="{{ $cari ?? '' }}"
+                                placeholder="Produk, NIE, No, atau UPT..."
+                                class="w-full rounded-lg border border-slate-300 pl-8 pr-3 py-1.5 text-xs text-slate-900 font-medium placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 bg-white"
+                            >
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Action Buttons -->
@@ -654,17 +674,6 @@
                     <x-button type="submit" variant="primary" size="sm">
                         <span class="dash-badge">Terapkan Filter</span>
                     </x-button>
-
-                    <button
-                        type="button"
-                        @click="$dispatch('open-modal', 'guideModal')"
-                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors shadow-2xs cursor-pointer dash-badge"
-                    >
-                        <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <span>Panduan Alur</span>
-                    </button>
 
                     <button
                         type="button"
@@ -677,17 +686,6 @@
                         </svg>
                         <span>Ekspor PDF</span>
                     </button>
-
-                    <a
-                        href="{{ route('rekap.export', ['tahun' => $filter['tahun'] ?? now()->year, 'bulan_awal' => 1, 'bulan_akhir' => 12]) }}"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors shadow-2xs dash-badge"
-                        title="Ekspor rekapitulasi data dashboard ke file Excel (.xlsx)"
-                    >
-                        <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <span>Ekspor Excel</span>
-                    </a>
                 </div>
             </form>
         </x-card>
@@ -832,26 +830,23 @@
             </div>
         </div>
 
-        <!-- BARIS 2: PROPORSI EVALUASI KEPATUHAN (minmax(0, 4fr)) & UPT DENGAN PELANGGARAN TMK TERTINGGI (minmax(0, 8fr)) -->
+        <!-- BARIS 2: 3 PIE CHART SEJAJAR — JUMLAH IKLAN YANG TELAH DIEVALUASI (4fr) & KEPATUHAN IKLAN OBA DAN SK (8fr) -->
         <div class="grid-row-2 print-row-2-grid">
-            <!-- Kolom Kiri: Donut Chart Proporsi Evaluasi Kepatuhan Interaktif -->
+            <!-- Kolom Kiri: Pie Chart 1 — JUMLAH IKLAN YANG TELAH DIEVALUASI -->
             <div class="dash-card exec-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all">
                 <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
                     <div>
                         <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                            Proporsi Evaluasi Kepatuhan
+                            JUMLAH IKLAN YANG TELAH DIEVALUASI
                         </h3>
                     </div>
-                    <span class="dash-badge text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                        {{ $tahun }}
-                    </span>
                 </div>
 
-                <!-- Layout: Donut Chart Centered (Interaktif & Bersih) -->
-                <div class="flex-1 flex flex-col items-center justify-center my-auto py-3">
+                <!-- Layout: Donut Chart Centered (Lebar & Jelas dengan Label Angka/Persen) -->
+                <div class="flex-1 flex flex-col items-center justify-center my-auto py-2 w-full">
                     <!-- Donut / Pie Canvas Container -->
-                    <div class="print-pie-canvas-wrap my-1 cursor-pointer" title="Klik bagian lingkaran untuk melihat rincian data" style="width: 165px; height: 165px; min-width: 165px; max-width: 165px; min-height: 165px; max-height: 165px; position: relative; display: flex; align-items: center; justify-content: center;">
-                        <canvas id="mkTmkPieChart" width="165" height="165"></canvas>
+                    <div class="print-pie-canvas-wrap my-1 cursor-pointer w-full" title="Klik bagian lingkaran untuk melihat rincian data" style="width: 100%; max-width: 380px; height: 260px; position: relative; display: flex; align-items: center; justify-content: center;">
+                        <canvas id="mkTmkPieChart"></canvas>
                         <!-- Center Overlay Angka Total -->
                         <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
                             <span class="text-2xl font-black text-slate-900 leading-none tracking-tight print:text-base">
@@ -863,13 +858,62 @@
                 </div>
             </div>
 
-            <!-- Kolom Kanan: UPT DENGAN PELANGGARAN TMK TERTINGGI -->
+            <!-- Kolom Kanan: Pie Chart 2 & 3 — KEPATUHAN IKLAN OBA DAN SK -->
+            <div class="dash-card exec-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all">
+                <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                            KEPATUHAN IKLAN OBA DAN SK
+                        </h3>
+                    </div>
+                </div>
+
+                <!-- Layout: 2 Pie Chart Sejajar (OBA & SK) -->
+                <div class="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center my-auto py-2 w-full">
+                    <!-- Pie Chart 2: OBA -->
+                    <div class="flex flex-col items-center justify-center w-full">
+                        <span class="text-[11px] font-extrabold text-blue-700 uppercase tracking-wider mb-1">
+                            OBA (Obat Bahan Alam)
+                        </span>
+                        <div class="print-pie-canvas-wrap my-1 cursor-pointer w-full" title="Klik bagian lingkaran OBA untuk melihat rincian data" style="width: 100%; max-width: 360px; height: 245px; position: relative; display: flex; align-items: center; justify-content: center;">
+                            <canvas id="obaPieChart"></canvas>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                                <span class="text-xl font-black text-slate-900 leading-none tracking-tight print:text-sm">
+                                    {{ $formatRibuan($iku['oba']['total'] ?? 0) }}
+                                </span>
+                                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 print:text-[7px]">Total OBA</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pie Chart 3: SK -->
+                    <div class="flex flex-col items-center justify-center w-full">
+                        <span class="text-[11px] font-extrabold text-emerald-700 uppercase tracking-wider mb-1">
+                            SK (Suplemen Kesehatan)
+                        </span>
+                        <div class="print-pie-canvas-wrap my-1 cursor-pointer w-full" title="Klik bagian lingkaran SK untuk melihat rincian data" style="width: 100%; max-width: 360px; height: 245px; position: relative; display: flex; align-items: center; justify-content: center;">
+                            <canvas id="skPieChart"></canvas>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                                <span class="text-xl font-black text-slate-900 leading-none tracking-tight print:text-sm">
+                                    {{ $formatRibuan($iku['sk']['total'] ?? 0) }}
+                                </span>
+                                <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 print:text-[7px]">Total SK</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BARIS 3: UPT DENGAN PELANGGARAN TMK TERTINGGI (7fr) & PELANGGARAN TMK (5fr) -->
+        <div class="grid-row-3 print-trend-grid">
+            <!-- Kolom Kiri: UPT DENGAN PELANGGARAN TMK TERTINGGI -->
             <div class="dash-card exec-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all">
                 @php
                     $topUptList = $metrics['top_upt_tmk']['items'] ?? [];
                     $firstUpt = !empty($topUptList) ? $topUptList[0] : null;
                 @endphp
-                <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                         <h3 class="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wider">
                             UPT DENGAN PELANGGARAN TMK TERTINGGI
@@ -878,55 +922,11 @@
                 </div>
 
                 <!-- Konten Visualisasi Top UPT TMK -->
-                <div class="flex-1 my-auto py-2">
-                    <div class="relative print-top-upt-canvas-wrap" style="position: relative; width: 100%; max-width: 100%; height: 250px;">
+                <div class="mt-3 flex-1 my-auto py-1">
+                    <div class="relative print-top-upt-canvas-wrap" style="position: relative; width: 100%; max-width: 100%; height: 260px;">
                         <canvas id="topUptTmkChart" class="screen-chart-canvas"></canvas>
                         <img id="printTopUptTmkImg" class="print-chart-snapshot" alt="Grafik Top UPT TMK">
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- BARIS 3: TREN BULANAN COMBO CHART (minmax(0, 7fr)) & PELANGGARAN TMK PARETO (minmax(0, 5fr)) -->
-        <div class="grid-row-3 print-trend-grid">
-            <!-- Kolom Kiri: Tren Bulanan (% MK Gabungan, OBA, SK & Garis Target) -->
-            <div class="dash-card exec-card p-5 flex flex-col justify-between hover:border-slate-300 transition-all">
-                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div>
-                        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                            Tren Kepatuhan Iklan Bulanan (% MK)
-                        </h3>
-                    </div>
-                    <span class="dash-badge text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                        Jan – Des {{ $tahun }}
-                    </span>
-                </div>
-
-                <div class="mt-3 relative print-trend-canvas-wrap" style="position: relative; width: 100%; max-width: 100%; height: 260px;">
-                    <canvas id="monthlyTrendChart" class="screen-chart-canvas"></canvas>
-                    <img id="printMonthlyTrendImg" class="print-chart-snapshot" alt="Grafik Tren Bulanan">
-                </div>
-
-                <!-- Legenda 1 Baris Rapi Tanpa Meluber -->
-                <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 gap-2 print:text-[8.5px]">
-                    <div class="flex items-center gap-3 overflow-hidden text-[10.5px]">
-                        <span class="inline-flex items-center gap-1 text-blue-700 font-bold dash-legend-item">
-                            <span class="w-2.5 h-1 rounded bg-[#2563EB] inline-block"></span> OBA
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-amber-700 font-bold dash-legend-item">
-                            <span class="w-2.5 h-1 rounded bg-[#D97706] inline-block"></span> OK
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-emerald-700 font-bold dash-legend-item">
-                            <span class="w-2.5 h-1 rounded bg-[#059669] inline-block"></span> SK
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-slate-700 font-bold dash-legend-item">
-                            <span class="w-2.5 h-1 rounded bg-[#475569] inline-block"></span> Gabungan
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-slate-500 font-semibold dash-legend-item">
-                            <span class="w-2.5 h-0.5 border-t border-dashed border-slate-400 inline-block"></span> Target
-                        </span>
-                    </div>
-                    <span class="text-[10px] text-slate-400 italic shrink-0 print:hidden">* Nilai kosong: belum ada data final</span>
                 </div>
             </div>
 
@@ -1012,7 +1012,7 @@
                             </div>
 
                             <!-- Canvas Grafik Stacked Bar -->
-                            <div class="my-3 relative print-distribusi-canvas-wrap" style="position: relative; width: 100%; max-width: 100%; height: 200px;">
+                            <div class="my-3 relative print-distribusi-canvas-wrap" style="position: relative; width: 100%; max-width: 100%; height: 225px;">
                                 <canvas id="{{ $card['canvasId'] }}" class="screen-chart-canvas"></canvas>
                                 <img id="{{ $card['printImgId'] }}" class="print-chart-snapshot" alt="{{ $card['title'] }}">
                             </div>
@@ -1146,7 +1146,6 @@
             }
         }
 
-        let monthlyTrendChartInstance = null;
         let topTmkChartInstance = null;
         let topUptTmkChartInstance = null;
         let dimAsalProdukChartInstance = null;
@@ -1154,12 +1153,15 @@
         let dimKategoriIklanChartInstance = null;
         let dimPembuatIklanChartInstance = null;
         let mkTmkPieChartInstance = null;
+        let obaPieChartInstance = null;
+        let skPieChartInstance = null;
 
         function getActiveDashboardCharts() {
             return [
                 mkTmkPieChartInstance,
+                obaPieChartInstance,
+                skPieChartInstance,
                 topUptTmkChartInstance,
-                monthlyTrendChartInstance,
                 topTmkChartInstance,
                 dimAsalProdukChartInstance,
                 dimKategoriMediaChartInstance,
@@ -1251,8 +1253,9 @@
                 init() {
                     this.$nextTick(() => {
                         this.initMkTmkPieChart();
+                        this.initObaPieChart();
+                        this.initSkPieChart();
                         this.initTopUptTmkChart();
-                        this.initMonthlyTrendChart();
                         this.initTopTmkChart();
                         this.initAsalProdukChart();
                         this.initKategoriMediaChart();
@@ -1286,8 +1289,10 @@
                                 data: values,
                                 backgroundColor: bgColors,
                                 hoverBackgroundColor: hoverBgColors,
-                                borderRadius: 4,
-                                maxBarThickness: 20
+                                borderRadius: 0,
+                                barPercentage: 0.85,
+                                categoryPercentage: 0.85,
+                                maxBarThickness: 34
                             }]
                         },
                         options: {
@@ -1296,7 +1301,7 @@
                             maintainAspectRatio: false,
                             layout: {
                                 padding: {
-                                    right: 110,
+                                    right: 120,
                                     top: 4,
                                     bottom: 4
                                 }
@@ -1357,8 +1362,8 @@
                                     const pct = percentages[index] !== undefined ? Number(percentages[index]).toFixed(1).replace('.', ',') : '0,0';
                                     const text = `${val.toLocaleString('id-ID')} kasus (${pct}%)`;
                                     ctx.save();
-                                    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-                                    ctx.fillStyle = index < 3 ? '#991B1B' : '#475569';
+                                    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                    ctx.fillStyle = index < 3 ? '#991B1B' : '#334155';
                                     ctx.textAlign = 'left';
                                     ctx.textBaseline = 'middle';
                                     ctx.fillText(text, element.x + 8, element.y);
@@ -1370,16 +1375,46 @@
                 },
 
                 initMkTmkPieChart() {
-                    const ctx = document.getElementById('mkTmkPieChart');
+                    this.initDoughnutPieChart(
+                        'mkTmkPieChart',
+                        mkTmkPieChartInstance,
+                        inst => { mkTmkPieChartInstance = inst; },
+                        Number(config.kpiData?.mk ?? 0),
+                        Number(config.kpiData?.tmk ?? 0),
+                        config.komoditi
+                    );
+                },
+
+                initObaPieChart() {
+                    this.initDoughnutPieChart(
+                        'obaPieChart',
+                        obaPieChartInstance,
+                        inst => { obaPieChartInstance = inst; },
+                        Number(config.ikuData?.oba?.mk ?? 0),
+                        Number(config.ikuData?.oba?.tmk ?? 0),
+                        'OBA'
+                    );
+                },
+
+                initSkPieChart() {
+                    this.initDoughnutPieChart(
+                        'skPieChart',
+                        skPieChartInstance,
+                        inst => { skPieChartInstance = inst; },
+                        Number(config.ikuData?.sk?.mk ?? 0),
+                        Number(config.ikuData?.sk?.tmk ?? 0),
+                        'SK'
+                    );
+                },
+
+                initDoughnutPieChart(canvasId, currentInstance, setInstance, mk, tmk, komoditiOverride) {
+                    const ctx = document.getElementById(canvasId);
                     if (!ctx) return;
-                    if (mkTmkPieChartInstance) {
-                        mkTmkPieChartInstance.destroy();
+                    if (currentInstance) {
+                        currentInstance.destroy();
                     }
 
-                    const mk = Number(config.kpiData?.mk ?? 0);
-                    const tmk = Number(config.kpiData?.tmk ?? 0);
                     const total = mk + tmk;
-
                     const hasData = total > 0;
                     // Zero-state handling: cincin abu-abu (#E2E8F0) jika total 0
                     const labels = hasData ? ['Memenuhi (MK)', 'Tidak Memenuhi (TMK)'] : ['Belum Ada Data'];
@@ -1387,7 +1422,7 @@
                     const bgColors = hasData ? ['#16A34A', '#DC2626'] : ['#E2E8F0'];
                     const hoverBgColors = hasData ? ['#15803D', '#B91C1C'] : ['#CBD5E1'];
 
-                    mkTmkPieChartInstance = new Chart(ctx, {
+                    const inst = new Chart(ctx, {
                         type: 'doughnut',
                         data: {
                             labels: labels,
@@ -1401,9 +1436,17 @@
                             }]
                         },
                         options: {
-                            responsive: false,
+                            responsive: true,
                             maintainAspectRatio: false,
-                            cutout: '74%',
+                            cutout: '42%',
+                            layout: {
+                                padding: {
+                                    top: 14,
+                                    bottom: 14,
+                                    left: 28,
+                                    right: 28
+                                }
+                            },
                             onHover: (event, chartElement) => {
                                 if (event.native && event.native.target) {
                                     event.native.target.style.cursor = (hasData && chartElement.length) ? 'pointer' : 'default';
@@ -1417,8 +1460,8 @@
 
                                 const targetUrl = new URL(config.dataTersimpanUrl, window.location.origin);
                                 targetUrl.searchParams.set('tahun', config.tahun);
-                                if (config.komoditi && config.komoditi !== 'SEMUA') {
-                                    targetUrl.searchParams.set('komoditi', config.komoditi);
+                                if (komoditiOverride && komoditiOverride !== 'SEMUA') {
+                                    targetUrl.searchParams.set('komoditi', komoditiOverride);
                                 }
                                 if (config.upt) {
                                     targetUrl.searchParams.set('upt', config.upt);
@@ -1445,151 +1488,77 @@
                                     }
                                 }
                             }
-                        }
-                    });
-                },
-
-                initMonthlyTrendChart() {
-                    const ctx = document.getElementById('monthlyTrendChart');
-                    if (!ctx) return;
-                    if (monthlyTrendChartInstance) {
-                        monthlyTrendChartInstance.destroy();
-                    }
-
-                    const mData = config.monthlyData || {};
-                    const labels = mData.labels || ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-
-                    monthlyTrendChartInstance = new Chart(ctx, {
-                        type: 'line',
-                        data: {
-                            labels: labels,
-                            datasets: [
-                                {
-                                    label: 'Realisasi OBA (% MK)',
-                                    data: mData.oba || [],
-                                    borderColor: '#2563EB',
-                                    backgroundColor: '#FFFFFF',
-                                    pointBorderColor: '#2563EB',
-                                    pointBackgroundColor: '#FFFFFF',
-                                    pointBorderWidth: 2,
-                                    borderWidth: 2.5,
-                                    pointRadius: 3.5,
-                                    pointHoverRadius: 6,
-                                    tension: 0.3,
-                                    spanGaps: true
-                                },
-                                {
-                                    label: 'Realisasi OK (% MK)',
-                                    data: mData.ok || [],
-                                    borderColor: '#D97706',
-                                    backgroundColor: '#FFFFFF',
-                                    pointBorderColor: '#D97706',
-                                    pointBackgroundColor: '#FFFFFF',
-                                    pointBorderWidth: 2,
-                                    borderWidth: 2.5,
-                                    pointRadius: 3.5,
-                                    pointHoverRadius: 6,
-                                    tension: 0.3,
-                                    spanGaps: true
-                                },
-                                {
-                                    label: 'Realisasi SK (% MK)',
-                                    data: mData.sk || [],
-                                    borderColor: '#059669',
-                                    backgroundColor: '#FFFFFF',
-                                    pointBorderColor: '#059669',
-                                    pointBackgroundColor: '#FFFFFF',
-                                    pointBorderWidth: 2,
-                                    borderWidth: 2.5,
-                                    pointRadius: 3.5,
-                                    pointHoverRadius: 6,
-                                    tension: 0.3,
-                                    spanGaps: true
-                                },
-                                {
-                                    label: 'Gabungan (% MK)',
-                                    data: mData.gabungan || [],
-                                    borderColor: '#475569',
-                                    backgroundColor: '#FFFFFF',
-                                    pointBorderColor: '#475569',
-                                    pointBackgroundColor: '#FFFFFF',
-                                    pointBorderWidth: 1.5,
-                                    borderWidth: 2,
-                                    borderDash: [4, 4],
-                                    pointRadius: 3,
-                                    pointHoverRadius: 5,
-                                    tension: 0.3,
-                                    spanGaps: true
-                                },
-                                {
-                                    label: 'Target OBA (67%)',
-                                    data: mData.target_oba || [],
-                                    borderColor: '#94A3B8',
-                                    borderWidth: 1.5,
-                                    borderDash: [6, 4],
-                                    pointRadius: 0,
-                                    fill: false
-                                },
-                                {
-                                    label: 'Target SK (83%)',
-                                    data: mData.target_sk || [],
-                                    borderColor: '#CBD5E1',
-                                    borderWidth: 1.5,
-                                    borderDash: [3, 3],
-                                    pointRadius: 0,
-                                    fill: false
-                                }
-                            ]
                         },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: {
-                                mode: 'index',
-                                intersect: false
-                            },
-                            plugins: {
-                                legend: {
-                                    display: false
-                                },
-                                tooltip: {
-                                    callbacks: {
-                                        label: function (context) {
-                                            const val = context.raw;
-                                            if (val === null || val === undefined) return ` ${context.dataset.label}: (Tidak ada data final)`;
-                                            return ` ${context.dataset.label}: ${Number(val).toFixed(2).replace('.', ',')}%`;
-                                        }
+                        plugins: [{
+                            id: `pieDataLabels_${canvasId}`,
+                            afterDatasetsDraw(chart) {
+                                if (!hasData) return;
+                                const { ctx } = chart;
+                                const meta = chart.getDatasetMeta(0);
+                                if (!meta || meta.hidden) return;
+
+                                const shortNames = ['MK', 'TMK'];
+                                const textColors = ['#15803D', '#B91C1C'];
+
+                                meta.data.forEach((arc, index) => {
+                                    const val = dataValues[index] || 0;
+                                    if (val <= 0) return;
+
+                                    const pct = ((val / total) * 100).toFixed(1).replace('.', ',') + '%';
+                                    const valText = val.toLocaleString('id-ID');
+                                    const angleSpan = arc.endAngle - arc.startAngle;
+                                    const midAngle = (arc.startAngle + arc.endAngle) / 2;
+
+                                    ctx.save();
+                                    const ringThickness = arc.outerRadius - arc.innerRadius;
+                                    if (angleSpan >= 0.65 && ringThickness >= 42) {
+                                        // Gambar label 3 baris ringkas di dalam irisan tebal agar tidak melewati batas
+                                        const midR = (arc.innerRadius + arc.outerRadius) / 2;
+                                        const x = arc.x + Math.cos(midAngle) * midR;
+                                        const y = arc.y + Math.sin(midAngle) * midR;
+
+                                        ctx.textAlign = 'center';
+                                        ctx.textBaseline = 'middle';
+                                        ctx.fillStyle = '#FFFFFF';
+                                        ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                        ctx.fillText(shortNames[index], x, y - 11);
+                                        ctx.font = '800 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                        ctx.fillText(pct, x, y + 1);
+                                        ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                        ctx.fillText(`(${valText})`, x, y + 12);
+                                    } else {
+                                        // Irisan sempit: gambar label di luar lingkaran dengan garis penunjuk
+                                        const cos = Math.cos(midAngle);
+                                        const sin = Math.sin(midAngle);
+                                        const startX = arc.x + cos * (arc.outerRadius + 2);
+                                        const startY = arc.y + sin * (arc.outerRadius + 2);
+                                        const endX = arc.x + cos * (arc.outerRadius + 10);
+                                        const endY = arc.y + sin * (arc.outerRadius + 10);
+                                        const isRight = cos >= 0;
+
+                                        ctx.beginPath();
+                                        ctx.moveTo(startX, startY);
+                                        ctx.lineTo(endX, endY);
+                                        ctx.strokeStyle = textColors[index];
+                                        ctx.lineWidth = 1.5;
+                                        ctx.stroke();
+
+                                        ctx.textAlign = isRight ? 'left' : 'right';
+                                        ctx.textBaseline = 'middle';
+                                        ctx.fillStyle = textColors[index];
+                                        const labelX = endX + (isRight ? 4 : -4);
+                                        ctx.font = '800 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                        ctx.fillText(`${shortNames[index]} ${pct}`, labelX, endY - 5);
+                                        ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                        ctx.fillText(`(${valText})`, labelX, endY + 6);
                                     }
-                                }
-                            },
-                            scales: {
-                                y: {
-                                    min: 0,
-                                    max: 100,
-                                    ticks: {
-                                        stepSize: 20,
-                                        callback: function (val) {
-                                            return val + '%';
-                                        },
-                                        font: { size: 10.5 },
-                                        color: '#64748B'
-                                    },
-                                    grid: {
-                                        color: '#F1F5F9'
-                                    }
-                                },
-                                x: {
-                                    ticks: {
-                                        font: { size: 10.5, weight: '500' },
-                                        color: '#475569'
-                                    },
-                                    grid: {
-                                        display: false
-                                    }
-                                }
+                                    ctx.restore();
+                                });
                             }
-                        }
+                        }]
                     });
+
+                    setInstance(inst);
                 },
 
                 initTopTmkChart() {
@@ -1616,8 +1585,10 @@
                                 data: values,
                                 backgroundColor: bgColors,
                                 hoverBackgroundColor: hoverBgColors,
-                                borderRadius: 4,
-                                maxBarThickness: 20
+                                borderRadius: 0,
+                                barPercentage: 0.85,
+                                categoryPercentage: 0.85,
+                                maxBarThickness: 34
                             }]
                         },
                         options: {
@@ -1626,7 +1597,7 @@
                             maintainAspectRatio: false,
                             layout: {
                                 padding: {
-                                    right: 95,
+                                    right: 105,
                                     top: 4,
                                     bottom: 4
                                 }
@@ -1678,8 +1649,8 @@
                                     const pct = percentages[index] !== undefined ? Number(percentages[index]).toFixed(1).replace('.', ',') : '0,0';
                                     const text = `${val.toLocaleString('id-ID')} (${pct}%)`;
                                     ctx.save();
-                                    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-                                    ctx.fillStyle = index === 0 ? '#991B1B' : '#475569';
+                                    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                    ctx.fillStyle = index === 0 ? '#991B1B' : '#334155';
                                     ctx.textAlign = 'left';
                                     ctx.textBaseline = 'middle';
                                     ctx.fillText(text, element.x + 8, element.y);
@@ -1757,26 +1728,35 @@
                                     data: mkPct,
                                     backgroundColor: '#16A34A',
                                     hoverBackgroundColor: '#15803D',
-                                    borderRadius: { topLeft: 0, topRight: 0, bottomLeft: 4, bottomRight: 4 },
+                                    borderRadius: 0,
                                     borderColor: '#FFFFFF',
                                     borderWidth: 1.5,
-                                    maxBarThickness: 34
+                                    categoryPercentage: 0.82,
+                                    barPercentage: 0.88,
+                                    maxBarThickness: 84
                                 },
                                 {
                                     label: 'TMK (%)',
                                     data: tmkPct,
                                     backgroundColor: '#DC2626',
                                     hoverBackgroundColor: '#B91C1C',
-                                    borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
+                                    borderRadius: 0,
                                     borderColor: '#FFFFFF',
                                     borderWidth: 1.5,
-                                    maxBarThickness: 34
+                                    categoryPercentage: 0.82,
+                                    barPercentage: 0.88,
+                                    maxBarThickness: 84
                                 }
                             ]
                         },
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
+                            layout: {
+                                padding: {
+                                    top: 20
+                                }
+                            },
                             plugins: {
                                 legend: { display: false },
                                 tooltip: {
@@ -1817,7 +1797,54 @@
                                     grid: { color: '#F1F5F9' }
                                 }
                             }
-                        }
+                        },
+                        plugins: [{
+                            id: 'stackedBarDataLabels',
+                            afterDatasetsDraw(chart) {
+                                const { ctx } = chart;
+                                [0, 1].forEach(dsIdx => {
+                                    const meta = chart.getDatasetMeta(dsIdx);
+                                    if (!meta || meta.hidden) return;
+                                    const isMk = dsIdx === 0;
+
+                                    meta.data.forEach((bar, index) => {
+                                        const tot = total[index] || 0;
+                                        const val = isMk ? (mk[index] || 0) : (tmk[index] || 0);
+                                        const pct = isMk ? (mkPct[index] || 0) : (tmkPct[index] || 0);
+                                        if (tot <= 0 || val <= 0) return;
+
+                                        const segHeight = Math.abs(bar.base - bar.y);
+                                        const centerY = (bar.base + bar.y) / 2;
+                                        const pctText = `${pct.toFixed(1).replace('.', ',')}%`;
+                                        const valText = val.toLocaleString('id-ID');
+
+                                        ctx.save();
+                                        ctx.textAlign = 'center';
+                                        ctx.textBaseline = 'middle';
+
+                                        if (segHeight >= 28 && bar.width >= 44) {
+                                            ctx.fillStyle = '#FFFFFF';
+                                            ctx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                            ctx.fillText(pctText, bar.x, centerY - 6);
+                                            ctx.font = '600 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                            ctx.fillText(`(${valText})`, bar.x, centerY + 6);
+                                        } else if (segHeight >= 15) {
+                                            ctx.fillStyle = '#FFFFFF';
+                                            ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                            const oneLine = bar.width >= 58 ? `${valText} (${pctText})` : pctText;
+                                            ctx.fillText(oneLine, bar.x, centerY);
+                                        } else if (!isMk) {
+                                            // Segmen TMK sangat tipis di atas: tampilkan di atas batang agar terbaca jelas
+                                            ctx.fillStyle = '#991B1B';
+                                            ctx.font = '700 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                                            const topLabel = bar.width >= 58 ? `${valText} (${pctText})` : pctText;
+                                            ctx.fillText(topLabel, bar.x, bar.y - 8);
+                                        }
+                                        ctx.restore();
+                                    });
+                                });
+                            }
+                        }]
                     });
 
                     setInstance(inst);

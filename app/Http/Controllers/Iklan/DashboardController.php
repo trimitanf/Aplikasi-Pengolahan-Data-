@@ -26,14 +26,16 @@ class DashboardController extends Controller
             $komoditi = 'SEMUA';
         }
         $uptKode = $request->filled('upt') ? (int) $request->input('upt') : null;
+        $cari = $request->filled('cari') ? trim((string) $request->input('cari')) : null;
 
-        $metrics = $this->dashboardService->getMetrics($tahun, $komoditi, $uptKode);
+        $metrics = $this->dashboardService->getMetrics($tahun, $komoditi, $uptKode, $cari);
 
         return view('dashboard', [
             'metrics' => $metrics,
             'tahun' => $tahun,
             'komoditi' => $komoditi,
             'uptKode' => $uptKode,
+            'cari' => $cari,
         ]);
     }
 
