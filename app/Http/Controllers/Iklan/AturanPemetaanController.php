@@ -58,7 +58,7 @@ class AturanPemetaanController extends Controller
             sort($availableGrups);
         }
 
-        return view('aturan_pemetaan.index', [
+        return view('iklan::aturan_pemetaan.index', [
             'rules' => $rules,
             'stats' => $stats,
             'masterDict' => $masterDict,

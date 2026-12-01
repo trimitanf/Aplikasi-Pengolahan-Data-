@@ -67,7 +67,7 @@ class MasterKodeController extends Controller
             'total_upt' => Upt::count(),
         ];
 
-        return view('master_kode.index', [
+        return view('iklan::master_kode.index', [
             'daftarGrup' => $daftarGrup,
             'grupAktif' => $grupAktif,
             'items' => $items,

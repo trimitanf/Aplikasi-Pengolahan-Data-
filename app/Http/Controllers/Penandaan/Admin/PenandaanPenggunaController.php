@@ -20,7 +20,7 @@ class PenandaanPenggunaController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        return view('penandaan.admin.pengguna.index', [
+        return view('penandaan::admin.pengguna.index', [
             'users' => $users,
         ]);
     }

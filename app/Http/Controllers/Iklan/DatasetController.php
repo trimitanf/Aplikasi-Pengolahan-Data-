@@ -6,8 +6,8 @@ use App\Http\Controllers\Controller;
 
 use App\Actions\Iklan\AssignEvaluatorAction;
 use App\Actions\Iklan\UpdateManualEvaluationAction;
-use App\Http\Requests\UploadDatasetRequest;
-use App\Jobs\ProsesDatasetJob;
+use App\Http\Requests\Iklan\UploadDatasetRequest;
+use App\Jobs\Iklan\ProsesDatasetJob;
 use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
@@ -214,7 +214,7 @@ class DatasetController extends Controller
             'total_sampah' => (clone $trashBase)->count(),
         ];
 
-        return view('dataset.index', [
+        return view('iklan::dataset.index', [
             'datasets' => $datasets,
             'stats' => $stats,
             'evaluators' => $evaluators,
@@ -584,7 +584,7 @@ class DatasetController extends Controller
         }
         rsort($availableYears);
 
-        return view('dataset.show', [
+        return view('iklan::dataset.show', [
             'dataset' => $dataset,
             'rows' => $rows,
             'cari' => $request->query('cari'),
@@ -664,7 +664,7 @@ class DatasetController extends Controller
         $uptList = Upt::orderBy('kode')->get(['kode', 'nama']);
         $progressStats = $dataset->progressStats();
 
-        return view('dataset.data_mentah', [
+        return view('iklan::dataset.data_mentah', [
             'dataset' => $dataset,
             'rows' => $rows,
             'cari' => $request->query('cari'),

@@ -787,4 +787,25 @@ class RekapTest extends TestCase
                 && $viewRekap['sk']['total_pengawasan']['total'] === 20;
         });
     }
+
+    public function test_rekap_dan_dashboard_menggunakan_fallback_target_iku_yang_konsisten(): void
+    {
+        \App\Models\TargetIku::updateOrCreate(
+            ['tahun' => 2026, 'kelompok' => 'OBA'],
+            ['target' => 72.5]
+        );
+        \App\Models\TargetIku::updateOrCreate(
+            ['tahun' => 2026, 'kelompok' => 'SK'],
+            ['target' => 86.0]
+        );
+
+        // Tahun 2027 belum memiliki entri TargetIku; keduanya harus fallback ke tahun 2026 (72.5% & 86%)
+        $rekap2027 = app(RekapService::class)->calculate(2027, 1, 12);
+        $dash2027 = app(\App\Services\Iklan\DashboardService::class)->computeMetrics(2027, 'SEMUA');
+
+        $this->assertEquals(72.5, $rekap2027['oba']['target_iku']);
+        $this->assertEquals(86.0, $rekap2027['sk']['target_iku']);
+        $this->assertEquals($dash2027['iku']['oba']['target'], $rekap2027['oba']['target_iku']);
+        $this->assertEquals($dash2027['iku']['sk']['target'], $rekap2027['sk']['target_iku']);
+    }
 }

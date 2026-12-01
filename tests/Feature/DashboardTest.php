@@ -73,13 +73,15 @@ class DashboardTest extends TestCase
         $response->assertSee('Total Pengawasan');
         $response->assertSee('Memenuhi (MK)');
         $response->assertSee('Tidak Memenuhi (TMK)');
-        $response->assertSee('Proporsi Evaluasi Kepatuhan');
+        $response->assertSee('JUMLAH IKLAN YANG TELAH DIEVALUASI');
+        $response->assertSee('KEPATUHAN IKLAN OBA DAN SK');
         $response->assertSee('IKU OBA');
         $response->assertSee('IKU SK');
         $response->assertSee('UPT DENGAN PELANGGARAN TMK TERTINGGI');
         $response->assertSee('mkTmkPieChart');
+        $response->assertSee('obaPieChart');
+        $response->assertSee('skPieChart');
         $response->assertSee('topUptTmkChart');
-        $response->assertSee('monthlyTrendChart');
         $response->assertSee('topTmkChart');
         $response->assertSee('dimAsalProdukChart');
         $response->assertSee('dimKategoriMediaChart');
@@ -483,5 +485,129 @@ class DashboardTest extends TestCase
         $this->assertEquals(1, $metrics['kpi']['total_pengawasan']);
         $this->assertEquals(0, $metrics['kpi']['mk']);
         $this->assertEquals(1, $metrics['kpi']['tmk']);
+    }
+
+    public function test_total_pengawasan_matches_commodity_breakdown_with_and_without_filter(): void
+    {
+        $datasetOk = Dataset::create([
+            'nama_file_asli' => 'SIPT_OK_KONSISTENSI_2026.xlsx',
+            'komoditi' => 'OK',
+            'periode_tahun' => 2026,
+            'periode_bulan' => 8,
+            'status' => 'Final',
+            'path_file' => 'datasets/ok_konsistensi.xlsx',
+            'jumlah_baris' => 2,
+            'uploaded_at' => now(),
+            'finalized_at' => now(),
+        ]);
+
+        // 1 baris OBA (jenis_produk = 1)
+        DataIklan::create([
+            'dataset_id' => $this->dataset->id,
+            'data_mentah_id' => $this->dataMentah->id,
+            'evaluator_id' => $this->evaluator->id,
+            'no' => 1,
+            'upt' => 1,
+            'periode_bulan' => 7,
+            'periode_tahun' => 2026,
+            'jenis_produk' => 1,
+            'hasil_evaluasi' => 1,
+            'is_final' => true,
+        ]);
+
+        // 1 baris OK dengan jenis_produk NULL (fallback ke dataset.komoditi = OK)
+        $rawOk = DataMentah::create([
+            'dataset_id' => $datasetOk->id,
+            'nomor_baris' => 1,
+            'no' => '1',
+            'upt' => 'UPT 1',
+            'nama_produk' => 'Minyak Angin OK',
+        ]);
+        DataIklan::create([
+            'dataset_id' => $datasetOk->id,
+            'data_mentah_id' => $rawOk->id,
+            'evaluator_id' => $this->evaluator->id,
+            'no' => 1,
+            'upt' => 1,
+            'periode_bulan' => 8,
+            'periode_tahun' => 2026,
+            'jenis_produk' => null,
+            'hasil_evaluasi' => 2,
+            'is_final' => true,
+        ]);
+
+        /** @var \App\Services\Iklan\DashboardService $service */
+        $service = app(\App\Services\Iklan\DashboardService::class);
+        $service::bumpCacheVersion();
+
+        // Tanpa filter komoditi: Total Pengawasan harus sama dengan OBA + OK + SK
+        $all = $service->computeMetrics(2026, 'SEMUA');
+        $sumAll = $all['iku']['rincian']['oba']['total'] + $all['iku']['rincian']['ok']['total'] + $all['iku']['rincian']['sk']['total'];
+        $this->assertEquals(2, $all['kpi']['total_pengawasan']);
+        $this->assertEquals($all['kpi']['total_pengawasan'], $sumAll);
+
+        // Dengan filter OK: Total Pengawasan dan rincian sama-sama hanya menghitung OK (termasuk jenis_produk NULL)
+        $onlyOk = $service->computeMetrics(2026, 'OK');
+        $sumOk = $onlyOk['iku']['rincian']['oba']['total'] + $onlyOk['iku']['rincian']['ok']['total'] + $onlyOk['iku']['rincian']['sk']['total'];
+        $this->assertEquals(1, $onlyOk['kpi']['total_pengawasan']);
+        $this->assertEquals(0, $onlyOk['iku']['rincian']['oba']['total']);
+        $this->assertEquals(1, $onlyOk['iku']['rincian']['ok']['total']);
+        $this->assertEquals(0, $onlyOk['iku']['rincian']['sk']['total']);
+        $this->assertEquals($onlyOk['kpi']['total_pengawasan'], $sumOk);
+    }
+
+    public function test_dashboard_nie_ecommerce_monthly_trend_and_missing_upt_fallback(): void
+    {
+        $datasetOk = Dataset::create([
+            'nama_file_asli' => 'SIPT_OK_NIE_TREND_2026.xlsx',
+            'komoditi' => 'OK',
+            'periode_tahun' => 2026,
+            'periode_bulan' => 8,
+            'status' => 'Final',
+            'path_file' => 'datasets/ok_nie_trend.xlsx',
+            'jumlah_baris' => 1,
+            'uploaded_at' => now(),
+            'finalized_at' => now(),
+        ]);
+
+        $rawOk = DataMentah::create([
+            'dataset_id' => $datasetOk->id,
+            'nomor_baris' => 1,
+            'no' => '1',
+            'upt' => 'UPT TIDAK TERDAFTAR',
+            'nama_produk' => 'Minyak Gosok OK',
+        ]);
+
+        // Baris dengan jenis_produk NULL (fallback ke dataset.komoditi = OK), kategori e-commerce (1), dan kode UPT 9999 yang belum ada di tabel upts
+        DataIklan::create([
+            'dataset_id' => $datasetOk->id,
+            'data_mentah_id' => $rawOk->id,
+            'evaluator_id' => $this->evaluator->id,
+            'no' => 1,
+            'upt' => 9999,
+            'periode_bulan' => 8,
+            'periode_tahun' => 2026,
+            'jenis_produk' => null,
+            'kategori_iklan' => 1,
+            'pencantuman_nie' => 1,
+            'kesesuaian_nie' => 1,
+            'hasil_evaluasi' => 2,
+            'rincian_tmk' => 3,
+            'is_final' => true,
+        ]);
+
+        /** @var \App\Services\Iklan\DashboardService $service */
+        $service = app(\App\Services\Iklan\DashboardService::class);
+        $service::bumpCacheVersion();
+
+        $metrics = $service->computeMetrics(2026, 'SEMUA');
+
+        $this->assertEquals(1, $metrics['nie_ecommerce']['ok']['total']);
+        $this->assertEquals(1, $metrics['nie_ecommerce']['ok']['nie_ada']);
+        $this->assertEquals(1, $metrics['nie_ecommerce']['ok']['nie_sesuai']);
+        $this->assertEquals(0.0, $metrics['monthly_trend']['ok'][7]); // Bulan Agustus (index 7)
+        $this->assertEquals(0.0, $metrics['monthly_trend']['oba'][7]); // OBA = OT + OK
+        $this->assertCount(1, $metrics['top_upt_tmk']['items']);
+        $this->assertEquals('UPT 9999', $metrics['top_upt_tmk']['items'][0]['nama_upt']);
     }
 }

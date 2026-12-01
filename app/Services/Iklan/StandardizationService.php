@@ -877,7 +877,7 @@ class StandardizationService
             return $mapped;
         }
 
-        if (str_contains($upper, 'TANPA IZIN EDAR') || $upper === 'TIE' || str_contains($upper, 'TIE')) {
+        if (str_contains($upper, 'TANPA IZIN EDAR') || $upper === 'TIE' || preg_match('/\bTIE\b/', $upper)) {
             return 7;
         }
         if (str_contains($upper, 'TESTIMONI')) {
@@ -897,7 +897,12 @@ class StandardizationService
         $rincianList = $this->cachedMasterKodes->get('rincian_tmk', collect());
         foreach ($rincianList as $item) {
             $masterUpper = strtoupper(trim($item->nama));
-            if ($upper === $masterUpper || str_contains($upper, $masterUpper)) {
+            $isMatch = $upper === $masterUpper
+                || (strlen($masterUpper) > 4
+                    ? str_contains($upper, $masterUpper)
+                    : (bool) preg_match('/\b' . preg_quote($masterUpper, '/') . '\b/', $upper));
+
+            if ($isMatch) {
                 return (int) $item->kode;
             }
         }

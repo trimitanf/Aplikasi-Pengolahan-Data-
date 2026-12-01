@@ -13,6 +13,6 @@ class PenandaanKamusKategoriController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.admin.kamus_kategori.index');
+        return view('penandaan::admin.kamus_kategori.index');
     }
 }

@@ -461,7 +461,7 @@ class StandardisasiTest extends TestCase
         $response = $this->actingAs($this->evaluator)->get(route('standarisasi.index'));
 
         $response->assertOk();
-        $response->assertViewIs('dataset.standardisasi');
+        $response->assertViewIs('iklan::dataset.standardisasi');
         $response->assertSee('Data Terstandarisasi');
         $response->assertSee('sample_standardisasi.xls');
     }
@@ -495,7 +495,7 @@ class StandardisasiTest extends TestCase
         $response = $this->actingAs($this->evaluator)->get(route('standarisasi.index'));
 
         $response->assertOk();
-        $response->assertViewIs('dataset.standardisasi-empty');
+        $response->assertViewIs('iklan::dataset.standardisasi-empty');
         $response->assertSee('Belum Ada Data Terstandarisasi');
     }
 
@@ -767,5 +767,14 @@ class StandardisasiTest extends TestCase
         $exportEv = $this->actingAs($admin)->get(route('dataset.export', ['dataset' => $dataset->id, 'evaluator_id' => $evaluator1->id]));
         $exportEv->assertOk();
         $this->assertStringContainsString('evaluator_bpom_1.xlsx', $exportEv->headers->get('content-disposition'));
+    }
+
+    public function test_resolve_rincian_tmk_tie_uses_word_boundary(): void
+    {
+        $service = app(StandardizationService::class);
+
+        $this->assertEquals(7, $service->resolveRincianTmk('TIE'));
+        $this->assertEquals(7, $service->resolveRincianTmk('Produk TIE (Tanpa Izin Edar)'));
+        $this->assertNull($service->resolveRincianTmk('Klaim Antiemetik Khusus'));
     }
 }

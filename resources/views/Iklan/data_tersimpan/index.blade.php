@@ -7,6 +7,14 @@
     </x-slot:breadcrumb>
 
 
+    @php
+        $bulanNama = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+    @endphp
+
     <!-- Filters & Export Toolbar -->
     <x-card>
         <form method="GET" action="{{ route('data-tersimpan.index') }}" class="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -33,7 +41,7 @@
                     >
                         @for ($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" @selected($filters['bulan_awal'] == $m)>
-                                {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                {{ $bulanNama[$m] ?? $m }}
                             </option>
                         @endfor
                     </select>
@@ -47,7 +55,7 @@
                     >
                         @for ($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" @selected($filters['bulan_akhir'] == $m)>
-                                {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                {{ $bulanNama[$m] ?? $m }}
                             </option>
                         @endfor
                     </select>

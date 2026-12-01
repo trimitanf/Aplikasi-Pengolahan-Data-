@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Iklan;
 
 use App\Http\Controllers\Controller;
 
-use App\Http\Requests\UpdateTargetIkuRequest;
+use App\Http\Requests\Iklan\UpdateTargetIkuRequest;
 use App\Models\MasterKode;
 use App\Models\PemetaanNilai;
 use App\Models\TargetIku;
@@ -40,7 +40,7 @@ class PengaturanController extends Controller
             ->orderBy('kolom_sumber', 'asc')
             ->get();
 
-        return view('pengaturan.index', [
+        return view('iklan::pengaturan.index', [
             'targetIkuList' => $targetIkuList,
             'tabAktif' => $tabAktif,
             'grupAktif' => $grupAktif,

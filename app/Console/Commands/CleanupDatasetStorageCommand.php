@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Dataset;
+use App\Models\DatasetPenandaan;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -45,8 +46,9 @@ class CleanupDatasetStorageCommand extends Command
         $this->info('=== Pemindaian File Yatim Piatu (Orphaned Files) Dataset ===');
         $this->line('Memeriksa direktori storage dataset dan mencocokkannya dengan tabel database...');
 
-        // 1. Ambil seluruh nama berkas aktif dan berkas sampah dari basis data
+        // 1. Ambil seluruh nama berkas aktif dan berkas sampah dari basis data (Iklan & Penandaan)
         $activeBasenames = Dataset::pluck('path_file')
+            ->merge(DatasetPenandaan::pluck('path_file'))
             ->filter()
             ->map(fn ($p) => basename(str_replace('\\', '/', (string) $p)))
             ->flip()
@@ -54,6 +56,7 @@ class CleanupDatasetStorageCommand extends Command
 
         $trashedBasenames = Dataset::onlyTrashed()
             ->pluck('path_file')
+            ->merge(DatasetPenandaan::onlyTrashed()->pluck('path_file'))
             ->filter()
             ->map(fn ($p) => basename(str_replace('\\', '/', (string) $p)))
             ->flip()

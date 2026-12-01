@@ -69,18 +69,20 @@ class RekapService
 
         
         $baseQuery = DataIklan::where('periode_tahun', $tahun)
-            ->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir])
+            ->where(function ($q) use ($bulanAwal, $bulanAkhir) {
+                $q->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir]);
+                if ($bulanAwal === 1 && $bulanAkhir === 12) {
+                    $q->orWhereNull('periode_bulan');
+                }
+            })
             ->where('is_final', true)
             ->whereNull('deleted_at')
             ->whereHas('dataset', fn ($q) => $q->whereNull('deleted_at'))
             ->whereNotNull('hasil_evaluasi');
 
-        // Target IKU from database
-        $targetObaRecord = TargetIku::where('tahun', $tahun)->where('kelompok', 'OBA')->first();
-        $targetSkRecord = TargetIku::where('tahun', $tahun)->where('kelompok', 'SK')->first();
-
-        $targetOba = $targetObaRecord ? (float) $targetObaRecord->target : 67.00;
-        $targetSk = $targetSkRecord ? (float) $targetSkRecord->target : 83.00;
+        // Target IKU from database (konsisten dengan DashboardService: fallback tahun sebelumnya / terbaru / default)
+        $targetOba = TargetIku::resolveTarget($tahun, 'OBA', 67.00);
+        $targetSk = TargetIku::resolveTarget($tahun, 'SK', 83.00);
 
         // Calculate for OBA (jenis_produk IN (1, 3)) and SK (jenis_produk = 2)
         // Tabel OBA merupakan hasil akumulasi dari komoditi Obat Tradisional (OT - kode 1) dan Obat Kuasi (OK - kode 3)
@@ -89,7 +91,12 @@ class RekapService
 
         // Menunggu Evaluasi count in period
         $menungguEvaluasiCount = DataIklan::where('periode_tahun', $tahun)
-            ->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir])
+            ->where(function ($q) use ($bulanAwal, $bulanAkhir) {
+                $q->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir]);
+                if ($bulanAwal === 1 && $bulanAkhir === 12) {
+                    $q->orWhereNull('periode_bulan');
+                }
+            })
             ->where('is_final', true)
             ->whereNull('deleted_at')
             ->whereHas('dataset', fn ($q) => $q->whereNull('deleted_at'))

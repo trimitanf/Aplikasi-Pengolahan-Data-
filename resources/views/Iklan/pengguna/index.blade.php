@@ -28,7 +28,7 @@
                     is_active: Boolean(user.is_active)
                 };
                 if (this.$refs.editUserForm) {
-                    this.$refs.editUserForm.action = '/pengguna/' + user.id;
+                    this.$refs.editUserForm.action = '{{ url('pengguna') }}/' + user.id;
                 }
                 $dispatch('open-modal', 'modal-edit-pengguna');
             },
@@ -38,7 +38,7 @@
                     name: user.name
                 };
                 if (this.$refs.deleteUserForm) {
-                    this.$refs.deleteUserForm.action = '/pengguna/' + user.id;
+                    this.$refs.deleteUserForm.action = '{{ url('pengguna') }}/' + user.id;
                 }
                 $dispatch('open-modal', 'modal-hapus-pengguna');
             }
@@ -54,7 +54,7 @@
                 };
                 $nextTick(() => {
                     if ($refs.editUserForm && editUser.id) {
-                        $refs.editUserForm.action = '/pengguna/' + editUser.id;
+                        $refs.editUserForm.action = '{{ url('pengguna') }}/' + editUser.id;
                     }
                     $dispatch('open-modal', 'modal-edit-pengguna');
                 });
@@ -456,7 +456,7 @@
             <form
                 x-ref="editUserForm"
                 method="POST"
-                :action="'/pengguna/' + editUser.id"
+                :action="'{{ url('pengguna') }}/' + editUser.id"
                 action="{{ route('pengguna.update.fallback') }}"
                 class="space-y-4"
                 autocomplete="off"
@@ -582,7 +582,7 @@
             <form
                 x-ref="deleteUserForm"
                 method="POST"
-                :action="'/pengguna/' + userToDelete.id"
+                :action="'{{ url('pengguna') }}/' + userToDelete.id"
                 action="{{ route('pengguna.destroy.fallback') }}"
                 class="space-y-4"
             >

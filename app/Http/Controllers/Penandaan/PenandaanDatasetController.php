@@ -13,6 +13,6 @@ class PenandaanDatasetController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.dataset.index');
+        return view('penandaan::dataset.index');
     }
 }

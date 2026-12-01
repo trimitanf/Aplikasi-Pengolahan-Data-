@@ -573,7 +573,6 @@
             upt: {{ json_encode($upt ?? request('upt')) }},
             kpiData: {{ json_encode($kpi) }},
             ikuData: {{ json_encode($iku) }},
-            monthlyData: {{ json_encode($metrics['monthly_trend']) }},
             dimensionsData: {{ json_encode($metrics['dimensions']) }},
             topTmkData: {{ json_encode($metrics['top_tmk']) }},
             topUptTmkData: {{ json_encode($metrics['top_upt_tmk'] ?? []) }}
@@ -708,7 +707,7 @@
                 <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
                     <span class="font-medium text-slate-400">Komoditas:</span>
                     <span class="font-bold text-slate-800 dash-badge" style="white-space: nowrap;">
-                        OBA: {{ $formatRibuan($iku['rincian']['oba']['total'] ?? $iku['oba']['murni_total'] ?? 0) }} • OK: {{ $formatRibuan($iku['ok']['total'] ?? 0) }} • SK: {{ $formatRibuan($iku['sk']['total'] ?? 0) }}
+                        OBA: {{ $formatRibuan($iku['rincian']['oba']['total'] ?? $iku['oba']['murni_total'] ?? 0) }} • OK: {{ $formatRibuan($iku['rincian']['ok']['total'] ?? $iku['ok']['total'] ?? 0) }} • SK: {{ $formatRibuan($iku['rincian']['sk']['total'] ?? $iku['sk']['total'] ?? 0) }}
                     </span>
                 </div>
             </div>
@@ -732,7 +731,7 @@
                 <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
                     <span class="font-medium text-slate-400">Rincian MK:</span>
                     <span class="font-bold text-[#16A34A] dash-badge" style="white-space: nowrap;">
-                        OBA: {{ $formatRibuan($iku['rincian']['oba']['mk'] ?? $iku['oba']['murni_mk'] ?? 0) }} • OK: {{ $formatRibuan($iku['ok']['mk'] ?? 0) }} • SK: {{ $formatRibuan($iku['sk']['mk'] ?? 0) }}
+                        OBA: {{ $formatRibuan($iku['rincian']['oba']['mk'] ?? $iku['oba']['murni_mk'] ?? 0) }} • OK: {{ $formatRibuan($iku['rincian']['ok']['mk'] ?? $iku['ok']['mk'] ?? 0) }} • SK: {{ $formatRibuan($iku['rincian']['sk']['mk'] ?? $iku['sk']['mk'] ?? 0) }}
                     </span>
                 </div>
             </div>

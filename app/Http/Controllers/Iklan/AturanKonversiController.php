@@ -61,7 +61,7 @@ class AturanKonversiController extends Controller
             sort($availableGrups);
         }
 
-        return view('aturan_konversi.index', [
+        return view('iklan::aturan_konversi.index', [
             'rules' => $rules,
             'stats' => $stats,
             'masterDict' => $masterDict,

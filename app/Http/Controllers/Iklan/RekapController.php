@@ -40,7 +40,7 @@ class RekapController extends Controller
 
         $rekap = $this->rekapService->calculate($tahun, $bulanAwal, $bulanAkhir);
 
-        return view('rekap.index', [
+        return view('iklan::rekap.index', [
             'rekap' => $rekap,
             'tahun' => $tahun,
             'bulanAwal' => $bulanAwal,

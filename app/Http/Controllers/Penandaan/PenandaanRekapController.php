@@ -13,6 +13,6 @@ class PenandaanRekapController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.rekap.index');
+        return view('penandaan::rekap.index');
     }
 }

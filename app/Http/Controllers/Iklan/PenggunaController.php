@@ -48,7 +48,7 @@ class PenggunaController extends Controller
             'total_aktif' => User::where('is_active', true)->count(),
         ];
 
-        return view('pengguna.index', [
+        return view('iklan::pengguna.index', [
             'users' => $users,
             'stats' => $stats,
             'cari' => $request->query('cari'),

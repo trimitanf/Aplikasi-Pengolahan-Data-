@@ -80,7 +80,7 @@ class DatasetTrashController extends Controller
             'total_aktif' => (clone $activeBase)->count(),
         ];
 
-        return view('dataset.trash', [
+        return view('iklan::dataset.trash', [
             'datasets' => $datasets,
             'stats' => $stats,
             'filters' => [

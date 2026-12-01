@@ -63,7 +63,7 @@ class DataTersimpanController extends Controller
         $evaluators = \App\Models\User::where('role', 'evaluator')->where('is_active', true)->orderBy('name')->get();
         $uptList = \App\Models\Upt::orderBy('kode')->get(['kode', 'nama']);
 
-        return view('data_tersimpan.index', [
+        return view('iklan::data_tersimpan.index', [
             'items' => $items,
             'totalFinal' => $totalFinal,
             'filters' => $filters,
@@ -151,7 +151,12 @@ class DataTersimpanController extends Controller
         }
 
         if ($bulanAwal && $bulanAkhir) {
-            $query->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir]);
+            $query->where(function ($q) use ($bulanAwal, $bulanAkhir) {
+                $q->whereBetween('periode_bulan', [$bulanAwal, $bulanAkhir]);
+                if ($bulanAwal === 1 && $bulanAkhir === 12) {
+                    $q->orWhereNull('periode_bulan');
+                }
+            });
         }
 
         if ($komoditi && $komoditi !== 'SEMUA') {

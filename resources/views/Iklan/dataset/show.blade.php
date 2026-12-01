@@ -15,7 +15,7 @@
     </x-slot:breadcrumb>
 
     <div
-        x-data="datasetShowApp({
+        x-data="iklanDatasetShowApp({
             status: '{{ $dataset->status }}',
             isPolling: {{ in_array($dataset->status, ['Diunggah', 'Diproses']) ? 'true' : 'false' }},
             isFinal: {{ $dataset->isFinal() ? 'true' : 'false' }},
@@ -23,6 +23,7 @@
             csrfToken: '{{ csrf_token() }}',
             statusUrl: '{{ route('dataset.status', $dataset) }}',
             bulkUrl: '{{ route('dataset.mentah-bulk-manual', $dataset) }}',
+            manualCellUrlTemplate: '{{ route('dataset.mentah-cell.update', ['dataset' => $dataset->id, 'item' => '__ITEM__']) }}',
             visibleRowIds: [{{ $rows->pluck('id')->implode(',') }}]
         })"
         class="space-y-5"
@@ -51,7 +52,7 @@
         </div>
 
         <!-- Brief Notification: Unstandardized Master Codes (misal: UPT) -->
-        <x-unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
+        <x-iklan::unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
 
         @if ($dataset->status === 'Gagal')
             <div class="p-4 rounded-xl border border-red-200 bg-red-50 text-red-900 flex items-start gap-3 shadow-xs" role="alert">
@@ -571,7 +572,7 @@
                                                 data-col-select="evaluator_id"
                                                 data-row-evaluator="{{ $row->id }}"
                                                 @focus="activateBulkOption({{ $row->id }}, 'evaluator_id', $event.target.value)"
-                                                @change="saveCell({{ $row->id }}, 'evaluator_id', $event.target.value)"
+                                                @change="saveEvaluatorCell({{ $row->id }}, $event.target.value)"
                                                 class="w-full rounded border border-gray-300 py-1 px-1.5 text-xs font-semibold focus:outline-none bg-white text-gray-900 cursor-pointer"
                                             >
                                                 <option value="">-- Pilih Evaluator --</option>
@@ -641,150 +642,4 @@
             </div>
         </div>
     </div>
-
-    <script>
-        function datasetShowApp(config) {
-            return {
-                status: config.status,
-                isPolling: config.isPolling,
-                isFinal: config.isFinal,
-                activeCellSaving: null,
-                toastMessage: null,
-                toastType: 'error',
-                pollInterval: null,
-                wrapText: true,
-                activeBulk: {
-                    kualitas_laporan: { rowId: null, value: '' },
-                    ketepatan_waktu: { rowId: null, value: '' },
-                    evaluator_id: { rowId: null, value: '' }
-                },
-                showToast(msg, type = 'error') {
-                    this.toastType = type;
-                    this.toastMessage = msg;
-                    setTimeout(() => { this.toastMessage = null; }, 5000);
-                },
-                activateBulkOption(rowId, kolom, val) {
-                    if (val !== '' && val !== null && val !== undefined) {
-                        this.activeBulk[kolom] = { rowId: rowId, value: String(val) };
-                    }
-                },
-                updateRowWaktuHtml(rowId, waktu) {
-                    const cell = document.querySelector(`[data-row-waktu="${rowId}"]`);
-                    if (cell && waktu) {
-                        cell.innerHTML = `
-                            <span class="font-bold text-gray-900 block">${waktu.tanggal} ${waktu.bulan} ${waktu.tahun}</span>
-                            <span class="block text-[10px] text-gray-500 mt-0.5">${waktu.jam} WIB</span>
-                        `;
-                    }
-                },
-                saveEvaluatorCell(itemId, val) {
-                    return this.saveCell(itemId, 'evaluator_id', val);
-                },
-                saveCell(itemId, kolom, val) {
-                    this.activeCellSaving = `${itemId}_${kolom}`;
-                    this.activeBulk[kolom] = {
-                        rowId: val !== '' && val !== null ? itemId : null,
-                        value: val !== '' && val !== null ? String(val) : ''
-                    };
-                    fetch(`/dataset/${config.datasetId}/data-mentah/manual-cell/${itemId}`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': config.csrfToken,
-                            'Accept': 'application/json'
-                        },
-                        body: JSON.stringify({ kolom: kolom, nilai: val ? parseInt(val) : null })
-                    })
-                    .then(async res => {
-                        if (!res.ok) {
-                            const errData = await res.json().catch(() => ({}));
-                            throw new Error(errData.error || errData.message || 'Gagal menyimpan sel.');
-                        }
-                        return res.json();
-                    })
-                    .then(data => {
-                        if (data && data.waktu) {
-                            this.updateRowWaktuHtml(itemId, data.waktu);
-                        }
-                        if (data && data.evaluator_id) {
-                            const evSelect = document.querySelector(`select[data-row-evaluator="${itemId}"]`);
-                            if (evSelect && !evSelect.value) {
-                                evSelect.value = String(data.evaluator_id);
-                            }
-                        }
-                        setTimeout(() => { this.activeCellSaving = null; }, 500);
-                    })
-                    .catch(err => {
-                        this.activeCellSaving = null;
-                        this.showToast(err.message || 'Terjadi kesalahan saat menyimpan data.');
-                    });
-                },
-                applyToAllRows(kolom, val) {
-                    if (val === '' || val === null || val === undefined) return;
-
-                    // Update all dropdowns in this column on screen immediately
-                    document.querySelectorAll(`select[data-col-select="${kolom}"]`).forEach(sel => {
-                        if (!sel.disabled) {
-                            sel.value = String(val);
-                        }
-                    });
-
-                    fetch(config.bulkUrl, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': config.csrfToken,
-                            'Accept': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            kolom: kolom,
-                            nilai: parseInt(val),
-                            row_ids: config.visibleRowIds
-                        })
-                    })
-                    .then(async res => {
-                        if (!res.ok) {
-                            const errData = await res.json().catch(() => ({}));
-                            throw new Error(errData.error || errData.message || 'Gagal menerapkan ke semua baris.');
-                        }
-                        return res.json();
-                    })
-                    .then(data => {
-                        if (data && data.waktu && Array.isArray(config.visibleRowIds)) {
-                            config.visibleRowIds.forEach(rId => {
-                                this.updateRowWaktuHtml(rId, data.waktu);
-                            });
-                        }
-                        if (data && data.auto_evaluator_id) {
-                            document.querySelectorAll('select[data-col-select="evaluator_id"]').forEach(sel => {
-                                if (!sel.disabled && !sel.value) {
-                                    sel.value = String(data.auto_evaluator_id);
-                                }
-                            });
-                        }
-                        this.activeBulk[kolom] = { rowId: null, value: '' };
-                        this.showToast(data.message || 'Berhasil menerapkan ke seluruh baris!', 'success');
-                    })
-                    .catch(err => {
-                        this.showToast(err.message || 'Gagal menerapkan ke seluruh baris.');
-                    });
-                },
-                init() {
-                    if (this.isPolling) {
-                        this.pollInterval = setInterval(() => {
-                            fetch(config.statusUrl)
-                                .then(res => res.json())
-                                .then(data => {
-                                    if (data.status !== 'Diunggah' && data.status !== 'Diproses') {
-                                        clearInterval(this.pollInterval);
-                                        window.location.reload();
-                                    }
-                                })
-                                .catch(err => console.error(err));
-                        }, 2000);
-                    }
-                }
-            };
-        }
-    </script>
 </x-layouts.app>

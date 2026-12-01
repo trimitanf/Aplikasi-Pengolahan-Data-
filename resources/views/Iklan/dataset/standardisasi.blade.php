@@ -25,7 +25,8 @@
             saveStdCell(itemId, kolom, val) {
                 if (!val) return;
                 this.activeCellSaving = `${itemId}_${kolom}`;
-                fetch(`/dataset/{{ $dataset->id }}/manual-cell/${itemId}`, {
+                const url = '{{ route('dataset.manual-cell.update', ['dataset' => $dataset->id, 'item' => '__ITEM__']) }}'.replace('__ITEM__', itemId);
+                fetch(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -67,7 +68,7 @@
         </div>
 
         <!-- Brief Notification: Unstandardized Master Codes (misal: UPT) -->
-        <x-unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
+        <x-iklan::unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
 
         <!-- 1. Top Summary Cards (Gaya Bawaan Laravel Sederhana) -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">

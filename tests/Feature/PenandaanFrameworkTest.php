@@ -248,4 +248,18 @@ class PenandaanFrameworkTest extends TestCase
         $pageResponse->assertSee('PIC Admin Penandaan');
         $pageResponse->assertSee('Admin Penandaan');
     }
+
+    public function test_isolasi_view_namespace_dan_tautan_beranda_penandaan(): void
+    {
+        $this->assertTrue(\Illuminate\Support\Facades\View::exists('iklan::dashboard'));
+        $this->assertTrue(\Illuminate\Support\Facades\View::exists('penandaan::dashboard'));
+        $this->assertTrue(\Illuminate\Support\Facades\View::exists('iklan::dataset.index'));
+        $this->assertTrue(\Illuminate\Support\Facades\View::exists('penandaan::dataset.index'));
+
+        // Pastikan tautan Beranda untuk evaluator Penandaan mengarah ke penandaan.dashboard, bukan /dashboard (403)
+        $response = $this->actingAs($this->evaluatorPenandaan)->get(route('penandaan.dashboard'));
+        $response->assertOk();
+        $response->assertSee('href="' . route('penandaan.dashboard') . '"', false);
+        $response->assertDontSee('href="' . route('dashboard') . '"', false);
+    }
 }

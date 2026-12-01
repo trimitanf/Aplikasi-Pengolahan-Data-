@@ -2,8 +2,8 @@
 
 namespace Tests\Unit;
 
-use App\Jobs\ProsesDatasetJob;
-use App\Jobs\StandardizeDatasetJob;
+use App\Jobs\Iklan\ProsesDatasetJob;
+use App\Jobs\Iklan\StandardizeDatasetJob;
 use App\Models\Dataset;
 use App\Services\DashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;

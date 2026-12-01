@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\ProsesDatasetJob;
+use App\Jobs\Iklan\ProsesDatasetJob;
 use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;

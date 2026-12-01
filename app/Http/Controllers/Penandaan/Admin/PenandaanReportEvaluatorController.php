@@ -13,6 +13,6 @@ class PenandaanReportEvaluatorController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.admin.report_evaluator.index');
+        return view('penandaan::admin.report_evaluator.index');
     }
 }

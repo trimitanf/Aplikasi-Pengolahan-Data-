@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Iklan;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\UpdateTargetIkuRequest;
+use App\Http\Requests\Iklan\UpdateTargetIkuRequest;
 use App\Models\TargetIku;
 use App\Services\Iklan\DashboardService;
 use Illuminate\Http\RedirectResponse;
@@ -64,7 +64,7 @@ class TargetIkuController extends Controller
             'filtered_count' => $targetIkuList->count(),
         ];
 
-        return view('target_iku.index', [
+        return view('iklan::target_iku.index', [
             'targetIkuList' => $targetIkuList,
             'stats' => $stats,
             'availableYears' => $availableYears,

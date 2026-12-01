@@ -78,7 +78,7 @@ class ReportEvaluatorController extends Controller
             rsort($availableYears);
         }
 
-        return view('report_evaluator.index', [
+        return view('iklan::report_evaluator.index', [
             'rekapGroups' => $rekapRows,
             'filters' => $filters,
             'evaluators' => $evaluators,

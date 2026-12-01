@@ -13,6 +13,6 @@ class PenandaanStandardisasiController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.standarisasi.index');
+        return view('penandaan::standarisasi.index');
     }
 }

@@ -1,1 +1,1 @@
-@include('aturan_konversi.index')
+@include('iklan::aturan_konversi.index')

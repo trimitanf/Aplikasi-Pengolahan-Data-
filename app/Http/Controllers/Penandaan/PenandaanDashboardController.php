@@ -13,6 +13,6 @@ class PenandaanDashboardController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.dashboard');
+        return view('penandaan::dashboard');
     }
 }

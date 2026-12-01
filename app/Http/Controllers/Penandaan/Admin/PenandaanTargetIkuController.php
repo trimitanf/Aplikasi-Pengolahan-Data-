@@ -13,6 +13,6 @@ class PenandaanTargetIkuController extends Controller
      */
     public function index(Request $request): View
     {
-        return view('penandaan.admin.target_iku.index');
+        return view('penandaan::admin.target_iku.index');
     }
 }

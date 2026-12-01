@@ -59,19 +59,19 @@ class DashboardService
     public function computeMetrics(int $tahun, string $komoditi = 'SEMUA', ?int $uptKode = null, ?string $cari = null): array
     {
         // 1. Base query for finalized data in the year
-        $baseQuery = DataIklan::where('periode_tahun', $tahun)
-            ->where('is_final', true)
-            ->whereNull('deleted_at')
+        $baseQuery = DataIklan::where('data_iklan.periode_tahun', $tahun)
+            ->where('data_iklan.is_final', true)
+            ->whereNull('data_iklan.deleted_at')
             ->whereHas('dataset', fn ($q) => $q->whereNull('deleted_at'));
 
         if ($uptKode !== null) {
-            $baseQuery->where('upt', $uptKode);
+            $baseQuery->where('data_iklan.upt', $uptKode);
         }
 
         if ($cari !== null && $cari !== '') {
             $keyword = '%'.$cari.'%';
             $baseQuery->where(function ($q) use ($keyword) {
-                $q->where('no', 'like', $keyword)
+                $q->where('data_iklan.no', 'like', $keyword)
                     ->orWhereHas('dataMentah', function ($m) use ($keyword) {
                         $m->where('nama_produk', 'like', $keyword)
                             ->orWhere('nomor_izin_edar', 'like', $keyword)
@@ -81,14 +81,7 @@ class DashboardService
         }
 
         // Clone for commodity filtering
-        $filteredQuery = clone $baseQuery;
-        if ($komoditi === 'OT' || $komoditi === 'OBA') {
-            $filteredQuery->where('jenis_produk', 1);
-        } elseif ($komoditi === 'OK') {
-            $filteredQuery->where('jenis_produk', 3);
-        } elseif ($komoditi === 'SK') {
-            $filteredQuery->where('jenis_produk', 2);
-        }
+        $filteredQuery = $this->applyCommodityFilter(clone $baseQuery, $komoditi);
 
         // 2. Evaluated records query (non-null hasil_evaluasi)
         $evalQuery = (clone $filteredQuery)->whereNotNull('hasil_evaluasi');
@@ -106,44 +99,39 @@ class DashboardService
         // 3. Target IKU & Realisasi
         // Target IKU diambil dinamis berdasarkan tahun filter dashboard dari master data Target IKU yang diinput admin.
         // Jika target tahun bersangkutan belum diinput, sistem secara cerdas menggunakan target tahun sebelumnya atau default resmi (OBA: 67%, SK: 83%).
-        $targetObaRecord = TargetIku::where('tahun', $tahun)->where('kelompok', 'OBA')->first()
-            ?? TargetIku::where('kelompok', 'OBA')->where('tahun', '<=', $tahun)->orderByDesc('tahun')->first()
-            ?? TargetIku::where('kelompok', 'OBA')->latest('tahun')->first();
-
-        $targetSkRecord = TargetIku::where('tahun', $tahun)->where('kelompok', 'SK')->first()
-            ?? TargetIku::where('kelompok', 'SK')->where('tahun', '<=', $tahun)->orderByDesc('tahun')->first()
-            ?? TargetIku::where('kelompok', 'SK')->latest('tahun')->first();
-
-        $targetOba = $targetObaRecord ? (float) $targetObaRecord->target : 67.00;
-        $targetSk = $targetSkRecord ? (float) $targetSkRecord->target : 83.00;
+        $targetOba = TargetIku::resolveTarget($tahun, 'OBA', 67.00);
+        $targetSk = TargetIku::resolveTarget($tahun, 'SK', 83.00);
 
         // Specific OBA performance (Mandiri OT/OBA: jenis_produk = 1)
-        $obaQuery = (clone $baseQuery)->where(function ($q) {
-            $q->where('jenis_produk', 1)
-                ->orWhere(fn ($sq) => $sq->whereNull('jenis_produk')->whereHas('dataset', fn ($d) => $d->whereIn('komoditi', ['OBA', 'OT'])));
-        })->whereNotNull('hasil_evaluasi');
+        $obaQuery = $this->applyCommodityFilter(clone $baseQuery, 'OBA')->whereNotNull('hasil_evaluasi');
         $obaTotal = (clone $obaQuery)->count();
         $obaMk = (clone $obaQuery)->where('hasil_evaluasi', 1)->count();
         $obaPersenMk = $obaTotal > 0 ? ($obaMk / $obaTotal) * 100 : 0;
 
         // Specific OK performance (Mandiri Obat Kuasi: jenis_produk = 3)
-        $okQuery = (clone $baseQuery)->where(function ($q) {
-            $q->where('jenis_produk', 3)
-                ->orWhere(fn ($sq) => $sq->whereNull('jenis_produk')->whereHas('dataset', fn ($d) => $d->where('komoditi', 'OK')));
-        })->whereNotNull('hasil_evaluasi');
+        $okQuery = $this->applyCommodityFilter(clone $baseQuery, 'OK')->whereNotNull('hasil_evaluasi');
         $okTotal = (clone $okQuery)->count();
         $okMk = (clone $okQuery)->where('hasil_evaluasi', 1)->count();
         $okPersenMk = $okTotal > 0 ? ($okMk / $okTotal) * 100 : 0;
 
         // Specific SK performance (Mandiri Suplemen Kesehatan: jenis_produk = 2)
-        $skQuery = (clone $baseQuery)->where(function ($q) {
-            $q->where('jenis_produk', 2)
-                ->orWhere(fn ($sq) => $sq->whereNull('jenis_produk')->whereHas('dataset', fn ($d) => $d->where('komoditi', 'SK')));
-        })->whereNotNull('hasil_evaluasi');
+        $skQuery = $this->applyCommodityFilter(clone $baseQuery, 'SK')->whereNotNull('hasil_evaluasi');
         $skTotal = (clone $skQuery)->count();
         $skMk = (clone $skQuery)->where('hasil_evaluasi', 1)->count();
         $skPersenMk = $skTotal > 0 ? ($skMk / $skTotal) * 100 : 0;
         $skCapaianIku = $targetSk > 0 ? ($skPersenMk / $targetSk) * 100 : 0;
+
+        // Rincian komoditi untuk card Total Pengawasan & Memenuhi (MK) harus mengikuti filter komoditi aktif
+        $rincianObaQuery = $this->applyCommodityFilter(clone $evalQuery, 'OBA');
+        $rincianOkQuery = $this->applyCommodityFilter(clone $evalQuery, 'OK');
+        $rincianSkQuery = $this->applyCommodityFilter(clone $evalQuery, 'SK');
+
+        $rincianObaTotal = (clone $rincianObaQuery)->count();
+        $rincianObaMk = (clone $rincianObaQuery)->where('hasil_evaluasi', 1)->count();
+        $rincianOkTotal = (clone $rincianOkQuery)->count();
+        $rincianOkMk = (clone $rincianOkQuery)->where('hasil_evaluasi', 1)->count();
+        $rincianSkTotal = (clone $rincianSkQuery)->count();
+        $rincianSkMk = (clone $rincianSkQuery)->where('hasil_evaluasi', 1)->count();
 
         // Perhitungan Baku IKU OBA (Gabungan Dataset OBA/OT + OK)
         // IKU OBA BPOM adalah gabungan komoditi Obat Bahan Alam (OT) dan Obat Kuasi (OK)
@@ -283,9 +271,9 @@ class DashboardService
                     'tercapai' => $skPersenMk >= $targetSk,
                 ],
                 'rincian' => [
-                    'oba' => ['total' => $obaTotal, 'mk' => $obaMk],
-                    'ok' => ['total' => $okTotal, 'mk' => $okMk],
-                    'sk' => ['total' => $skTotal, 'mk' => $skMk],
+                    'oba' => ['total' => $rincianObaTotal, 'mk' => $rincianObaMk],
+                    'ok' => ['total' => $rincianOkTotal, 'mk' => $rincianOkMk],
+                    'sk' => ['total' => $rincianSkTotal, 'mk' => $rincianSkMk],
                 ],
             ],
             'monthly_trend' => $monthlyTrend,
@@ -295,6 +283,30 @@ class DashboardService
             'top_upt_tmk' => $topUptTmk,
             'kelengkapan_periode' => $kelengkapanPeriode,
         ];
+    }
+
+    /**
+     * Terapkan filter komoditi secara konsisten, termasuk fallback ke komoditi dataset bila jenis_produk null.
+     */
+    protected function applyCommodityFilter($query, string $komoditi)
+    {
+        $mapping = [
+            'OT' => ['jenis_produk' => 1, 'dataset_komoditi' => ['OBA', 'OT']],
+            'OBA' => ['jenis_produk' => 1, 'dataset_komoditi' => ['OBA', 'OT']],
+            'OK' => ['jenis_produk' => 3, 'dataset_komoditi' => ['OK']],
+            'SK' => ['jenis_produk' => 2, 'dataset_komoditi' => ['SK']],
+        ];
+
+        if (! isset($mapping[$komoditi])) {
+            return $query;
+        }
+
+        $rule = $mapping[$komoditi];
+
+        return $query->where(function ($q) use ($rule) {
+            $q->where('jenis_produk', $rule['jenis_produk'])
+                ->orWhere(fn ($sq) => $sq->whereNull('jenis_produk')->whereHas('dataset', fn ($d) => $d->whereIn('komoditi', $rule['dataset_komoditi'])));
+        });
     }
 
     /**
@@ -318,19 +330,20 @@ class DashboardService
         $tmkPerBulan = [];
 
         $statsPerMonth = (clone $baseQuery)
-            ->whereNotNull('hasil_evaluasi')
-            ->selectRaw('
-                periode_bulan,
+            ->leftJoin('datasets', 'data_iklan.dataset_id', '=', 'datasets.id')
+            ->whereNotNull('data_iklan.hasil_evaluasi')
+            ->selectRaw("
+                data_iklan.periode_bulan,
                 COUNT(*) as gab_tot,
-                SUM(CASE WHEN hasil_evaluasi = 1 THEN 1 ELSE 0 END) as gab_mk,
-                SUM(CASE WHEN jenis_produk = 1 THEN 1 ELSE 0 END) as oba_tot,
-                SUM(CASE WHEN jenis_produk = 1 AND hasil_evaluasi = 1 THEN 1 ELSE 0 END) as oba_mk,
-                SUM(CASE WHEN jenis_produk = 3 THEN 1 ELSE 0 END) as ok_tot,
-                SUM(CASE WHEN jenis_produk = 3 AND hasil_evaluasi = 1 THEN 1 ELSE 0 END) as ok_mk,
-                SUM(CASE WHEN jenis_produk = 2 THEN 1 ELSE 0 END) as sk_tot,
-                SUM(CASE WHEN jenis_produk = 2 AND hasil_evaluasi = 1 THEN 1 ELSE 0 END) as sk_mk
-            ')
-            ->groupBy('periode_bulan')
+                SUM(CASE WHEN data_iklan.hasil_evaluasi = 1 THEN 1 ELSE 0 END) as gab_mk,
+                SUM(CASE WHEN data_iklan.jenis_produk = 1 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi IN ('OBA', 'OT')) THEN 1 ELSE 0 END) as oba_tot,
+                SUM(CASE WHEN (data_iklan.jenis_produk = 1 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi IN ('OBA', 'OT'))) AND data_iklan.hasil_evaluasi = 1 THEN 1 ELSE 0 END) as oba_mk,
+                SUM(CASE WHEN data_iklan.jenis_produk = 3 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi = 'OK') THEN 1 ELSE 0 END) as ok_tot,
+                SUM(CASE WHEN (data_iklan.jenis_produk = 3 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi = 'OK')) AND data_iklan.hasil_evaluasi = 1 THEN 1 ELSE 0 END) as ok_mk,
+                SUM(CASE WHEN data_iklan.jenis_produk = 2 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi = 'SK') THEN 1 ELSE 0 END) as sk_tot,
+                SUM(CASE WHEN (data_iklan.jenis_produk = 2 OR (data_iklan.jenis_produk IS NULL AND datasets.komoditi = 'SK')) AND data_iklan.hasil_evaluasi = 1 THEN 1 ELSE 0 END) as sk_mk
+            ")
+            ->groupBy('data_iklan.periode_bulan')
             ->get()
             ->keyBy('periode_bulan');
 
@@ -577,8 +590,8 @@ class DashboardService
     protected function getNieEcommerceSummary($baseQuery): array
     {
         // Helper
-        $calcNie = function ($query, array $jenisProdukCodes) {
-            $ecom = (clone $query)->whereIn('jenis_produk', $jenisProdukCodes)
+        $calcNie = function ($query, string $komoditiCode) {
+            $ecom = $this->applyCommodityFilter(clone $query, $komoditiCode)
                 ->where('kategori_iklan', 1)
                 ->whereNotNull('hasil_evaluasi');
 
@@ -602,9 +615,9 @@ class DashboardService
             ];
         };
 
-        $oba = $calcNie(clone $baseQuery, [1]);
-        $ok = $calcNie(clone $baseQuery, [3]);
-        $sk = $calcNie(clone $baseQuery, [2]);
+        $oba = $calcNie(clone $baseQuery, 'OBA');
+        $ok = $calcNie(clone $baseQuery, 'OK');
+        $sk = $calcNie(clone $baseQuery, 'SK');
 
         return [
             'oba' => $oba,
@@ -625,7 +638,7 @@ class DashboardService
             ->leftJoin('upts', 'data_iklan.upt', '=', 'upts.kode')
             ->selectRaw('
                 data_iklan.upt as kode_upt,
-                COALESCE(upts.nama, CONCAT("UPT ", data_iklan.upt)) as nama_upt,
+                upts.nama as nama_upt,
                 COUNT(*) as total_iklan,
                 SUM(CASE WHEN data_iklan.hasil_evaluasi = 2 THEN 1 ELSE 0 END) as jumlah_tmk,
                 SUM(CASE WHEN data_iklan.hasil_evaluasi = 1 THEN 1 ELSE 0 END) as jumlah_mk
@@ -640,13 +653,14 @@ class DashboardService
             $total = (int) $r->total_iklan;
             $tmk = (int) $r->jumlah_tmk;
             $mk = (int) $r->jumlah_mk;
+            $namaUpt = $r->nama_upt ?: ('UPT ' . $r->kode_upt);
             $persenTmk = $total > 0 ? round(($tmk / $total) * 100, 1) : 0.0;
             $persenMk = $total > 0 ? round(($mk / $total) * 100, 1) : 0.0;
 
             $list[] = [
                 'kode' => (int) $r->kode_upt,
-                'nama' => $r->nama_upt,
-                'nama_upt' => $r->nama_upt,
+                'nama' => $namaUpt,
+                'nama_upt' => $namaUpt,
                 'total' => $total,
                 'total_iklan' => $total,
                 'mk' => $mk,

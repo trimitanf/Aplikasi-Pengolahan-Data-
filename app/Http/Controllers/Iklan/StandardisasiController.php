@@ -38,7 +38,7 @@ class StandardisasiController extends Controller
         $rawDatasets = Dataset::orderBy('id', 'desc')->get();
 
         if ($rawDatasets->isEmpty()) {
-            return view('dataset.standardisasi-empty');
+            return view('iklan::dataset.standardisasi-empty');
         }
 
         $activeDataset = null;
@@ -199,7 +199,7 @@ class StandardisasiController extends Controller
         $evaluators = \App\Models\User::where('role', 'evaluator')->where('is_active', true)->orderBy('name')->get();
         $uptList = Upt::orderBy('kode')->get(['kode', 'nama']);
 
-        return view('dataset.standardisasi', [
+        return view('iklan::dataset.standardisasi', [
             'dataset' => $dataset,
             'allDatasets' => $allDatasets,
             'items' => $items,
@@ -530,7 +530,10 @@ class StandardisasiController extends Controller
      */
     public function exportAll(Request $request): StreamedResponse
     {
-        $query = DataIklan::query()->with(['dataMentah', 'evaluator', 'dataset']);
+        $query = DataIklan::query()
+            ->whereNull('deleted_at')
+            ->whereHas('dataset', fn ($q) => $q->whereNull('deleted_at'))
+            ->with(['dataMentah', 'evaluator', 'dataset']);
 
         if ($request->filled('komoditi') && $request->query('komoditi') !== 'SEMUA') {
             $komFilter = strtoupper((string) $request->query('komoditi'));

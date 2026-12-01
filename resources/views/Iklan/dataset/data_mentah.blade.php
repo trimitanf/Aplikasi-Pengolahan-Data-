@@ -9,10 +9,10 @@
     </x-slot:breadcrumb>
 
     <!-- Stepper Navigation -->
-    <x-stepper :activeStep="3" :datasetId="$dataset->id" />
+    <x-iklan::stepper :activeStep="3" :datasetId="$dataset->id" />
 
     <!-- Brief Notification: Unstandardized Master Codes (misal: UPT) -->
-    <x-unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
+    <x-iklan::unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
 
     <!-- Alpine.js root scope: wrapText state shared between header & table -->
     <div x-data="{ wrapText: true }">

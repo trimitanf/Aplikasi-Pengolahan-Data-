@@ -11,6 +11,11 @@
         $sk = $rekap['sk'];
         $formatRibuan = fn($num) => number_format((float)$num, 0, ',', '.');
         $formatPersen = fn($num) => number_format((float)$num, 2, ',', '.') . '%';
+        $bulanNama = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
     @endphp
 
     <!-- Filter & Export Toolbar -->
@@ -39,7 +44,7 @@
                     >
                         @for ($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" @selected($bulanAwal == $m)>
-                                {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                {{ $bulanNama[$m] ?? $m }}
                             </option>
                         @endfor
                     </select>
@@ -53,7 +58,7 @@
                     >
                         @for ($m = 1; $m <= 12; $m++)
                             <option value="{{ $m }}" @selected($bulanAkhir == $m)>
-                                {{ DateTime::createFromFormat('!m', $m)->format('F') }}
+                                {{ $bulanNama[$m] ?? $m }}
                             </option>
                         @endfor
                     </select>

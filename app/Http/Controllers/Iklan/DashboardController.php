@@ -30,7 +30,7 @@ class DashboardController extends Controller
 
         $metrics = $this->dashboardService->getMetrics($tahun, $komoditi, $uptKode, $cari);
 
-        return view('dashboard', [
+        return view('iklan::dashboard', [
             'metrics' => $metrics,
             'tahun' => $tahun,
             'komoditi' => $komoditi,
