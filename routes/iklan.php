@@ -65,7 +65,7 @@ Route::middleware(['web', 'auth', 'active'])->group(function () {
         Route::post('/dataset/{dataset}/konversi/ulang', [StandardisasiController::class, 'runConversion'])->name('dataset.konversi.ulang');
         Route::post('/dataset/{dataset}/manual-cell/{item}', [StandardisasiController::class, 'updateManualCell'])->name('dataset.manual-cell.update');
         Route::post('/dataset/{dataset}/bulk-manual', [StandardisasiController::class, 'bulkUpdateManual'])->name('dataset.bulk-manual');
-        Route::post('/dataset/{dataset}/simpan-aturan-pemetaan', [StandardisasiController::class, 'saveMappingRule'])->name('dataset.mapping.save');
+        Route::post('/dataset/{dataset}/simpan-aturan-pemetaan', [StandardisasiController::class, 'saveMappingRule'])->middleware('admin')->name('dataset.mapping.save');
         Route::post('/dataset/{dataset}/simpan-final', [StandardisasiController::class, 'simpanFinal'])->name('dataset.simpan-final');
         Route::get('/dataset/{dataset}/export', [StandardisasiController::class, 'export'])->name('dataset.export');
 

@@ -170,13 +170,13 @@ class DatasetExportController extends Controller
                 $sheet->setCellValue('B' . $rowIdx, $item->nama_komoditi);
                 $sheet->setCellValue('C' . $rowIdx, $item->nama_bulan);
                 $sheet->setCellValue('D' . $rowIdx, $item->periode_tahun);
-                $sheet->setCellValue('E' . $rowIdx, $item->nama_file_asli);
+                $sheet->setCellValueExplicit('E' . $rowIdx, $item->nama_file_asli, DataType::TYPE_STRING);
                 $sheet->setCellValueExplicit('F' . $rowIdx, (string) $item->jumlah_baris, DataType::TYPE_NUMERIC);
                 $sheet->setCellValueExplicit('G' . $rowIdx, (string) $item->wajib_evaluasi, DataType::TYPE_NUMERIC);
                 $sheet->setCellValueExplicit('H' . $rowIdx, (string) $item->evaluated_count, DataType::TYPE_NUMERIC);
                 $sheet->setCellValue('I' . $rowIdx, $item->progress_percent . '%');
                 $sheet->setCellValue('J' . $rowIdx, $item->status);
-                $sheet->setCellValue('K' . $rowIdx, $item->uploader?->name ?? 'Admin');
+                $sheet->setCellValueExplicit('K' . $rowIdx, $item->uploader?->name ?? 'Admin', DataType::TYPE_STRING);
                 $sheet->setCellValue('L' . $rowIdx, $item->created_at ? $item->created_at->format('Y-m-d H:i') : '-');
 
                 $sheet->getStyle('A' . $rowIdx)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);

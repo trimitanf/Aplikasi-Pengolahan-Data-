@@ -10,25 +10,11 @@ use Illuminate\Support\ServiceProvider;
 class IklanServiceProvider extends ServiceProvider
 {
     /**
-     * Register Iklan module services and backward-compatible class aliases.
+     * Register Iklan module services.
      */
     public function register(): void
     {
-        $aliases = [
-            'App\Services\DashboardService' => \App\Services\Iklan\DashboardService::class,
-            'App\Services\DatasetService' => \App\Services\Iklan\DatasetService::class,
-            'App\Services\ExportRekapService' => \App\Services\Iklan\ExportRekapService::class,
-            'App\Services\ExportStandardisasiService' => \App\Services\Iklan\ExportStandardisasiService::class,
-            'App\Services\RekapService' => \App\Services\Iklan\RekapService::class,
-            'App\Services\SiptDatasetReader' => \App\Services\Iklan\SiptDatasetReader::class,
-            'App\Services\StandardizationService' => \App\Services\Iklan\StandardizationService::class,
-        ];
-
-        foreach ($aliases as $alias => $target) {
-            if (! class_exists($alias, false)) {
-                class_alias($target, $alias);
-            }
-        }
+        //
     }
 
     /**

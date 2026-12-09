@@ -6,7 +6,8 @@ export function createDatasetShowApp(config) {
         status: config.status,
         isPolling: config.isPolling,
         isFinal: config.isFinal,
-        activeCellSaving: null,
+        isSaving: false,
+        toastTimeout: null,
         toastMessage: null,
         toastType: 'error',
         pollInterval: null,
@@ -19,7 +20,8 @@ export function createDatasetShowApp(config) {
         showToast(msg, type = 'error') {
             this.toastType = type;
             this.toastMessage = msg;
-            setTimeout(() => { this.toastMessage = null; }, 5000);
+            clearTimeout(this.toastTimeout);
+            this.toastTimeout = setTimeout(() => { this.toastMessage = null; }, 5000);
         },
         activateBulkOption(rowId, kolom, val) {
             if (val !== '' && val !== null && val !== undefined) {
@@ -29,10 +31,13 @@ export function createDatasetShowApp(config) {
         updateRowWaktuHtml(rowId, waktu) {
             const cell = document.querySelector(`[data-row-waktu="${rowId}"]`);
             if (cell && waktu) {
-                cell.innerHTML = `
-                    <span class="font-bold text-gray-900 block">${waktu.tanggal} ${waktu.bulan} ${waktu.tahun}</span>
-                    <span class="block text-[10px] text-gray-500 mt-0.5">${waktu.jam} WIB</span>
-                `;
+                const date = document.createElement('span');
+                date.className = 'font-bold text-gray-900 block';
+                date.textContent = `${waktu.tanggal} ${waktu.bulan} ${waktu.tahun}`;
+                const time = document.createElement('span');
+                time.className = 'block text-[10px] text-gray-500 mt-0.5';
+                time.textContent = `${waktu.jam} WIB`;
+                cell.replaceChildren(date, time);
             }
         },
         resolveManualCellUrl(itemId) {
@@ -41,98 +46,82 @@ export function createDatasetShowApp(config) {
             }
             return `/dataset/${config.datasetId}/data-mentah/manual-cell/${itemId}`;
         },
-        saveEvaluatorCell(itemId, val) {
-            return this.saveCell(itemId, 'evaluator_id', val);
+        saveConfirmedValue(select, value) {
+            if (select) {
+                select.value = value == null ? '' : String(value);
+                select.dataset.savedValue = select.value;
+            }
         },
-        saveCell(itemId, kolom, val) {
-            this.activeCellSaving = `${itemId}_${kolom}`;
-            this.activeBulk[kolom] = {
-                rowId: val !== '' && val !== null ? itemId : null,
-                value: val !== '' && val !== null ? String(val) : ''
-            };
-            fetch(this.resolveManualCellUrl(itemId), {
+        applyConfirmedRow(row, column, waktu) {
+            const select = document.querySelector(`select[data-row-id="${row.id}"][data-col-select="${column}"]`);
+            const evaluator = document.querySelector(`select[data-row-evaluator="${row.id}"]`);
+            this.saveConfirmedValue(select, row.nilai);
+            this.saveConfirmedValue(evaluator, row.evaluator_id);
+            if (waktu) {
+                this.updateRowWaktuHtml(row.id, waktu);
+            }
+        },
+        async submitEvaluation(url, body) {
+            const response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': config.csrfToken,
                     'Accept': 'application/json'
                 },
-                body: JSON.stringify({ kolom: kolom, nilai: val ? parseInt(val) : null })
-            })
-            .then(async res => {
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(errData.error || errData.message || 'Gagal menyimpan sel.');
-                }
-                return res.json();
-            })
-            .then(data => {
-                if (data && data.waktu) {
-                    this.updateRowWaktuHtml(itemId, data.waktu);
-                }
-                if (data && data.evaluator_id) {
-                    const evSelect = document.querySelector(`select[data-row-evaluator="${itemId}"]`);
-                    if (evSelect && !evSelect.value) {
-                        evSelect.value = String(data.evaluator_id);
-                    }
-                }
-                setTimeout(() => {
-                    this.activeCellSaving = null;
-                }, 500);
-            })
-            .catch(err => {
-                this.activeCellSaving = null;
-                this.showToast(err.message || 'Terjadi kesalahan saat menyimpan data.');
+                body: JSON.stringify(body)
             });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || data.message || 'Gagal menyimpan evaluasi.');
+            }
+
+            return data;
         },
-        applyToAllRows(kolom, val) {
-            if (val === '' || val === null || val === undefined) return;
+        async saveCell(itemId, kolom, select) {
+            const value = select.value;
+            select.value = select.dataset.savedValue;
+            if (this.isSaving) return;
 
-            document.querySelectorAll(`select[data-col-select="${kolom}"]`).forEach(sel => {
-                if (!sel.disabled) {
-                    sel.value = String(val);
-                }
-            });
+            this.isSaving = true;
+            try {
+                const data = await this.submitEvaluation(this.resolveManualCellUrl(itemId), {
+                    kolom,
+                    nilai: value === '' ? null : Number(value)
+                });
+                this.applyConfirmedRow({ ...data, id: itemId }, kolom, data.waktu);
+                this.activeBulk[kolom] = {
+                    rowId: data.nilai == null ? null : itemId,
+                    value: data.nilai == null ? '' : String(data.nilai)
+                };
+            } catch (error) {
+                this.showToast(error.message);
+            } finally {
+                this.isSaving = false;
+            }
+        },
+        async applyToAllRows(kolom, val) {
+            if (this.isSaving || val === '' || val == null) return;
 
-            fetch(config.bulkUrl || `/dataset/${config.datasetId}/data-mentah/bulk-manual`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': config.csrfToken,
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                    kolom: kolom,
-                    nilai: parseInt(val),
-                    row_ids: config.visibleRowIds || []
-                })
-            })
-            .then(async res => {
-                if (!res.ok) {
-                    const errData = await res.json().catch(() => ({}));
-                    throw new Error(errData.error || errData.message || 'Gagal menerapkan ke semua baris.');
-                }
-                return res.json();
-            })
-            .then(data => {
-                if (data && data.waktu && Array.isArray(config.visibleRowIds)) {
-                    config.visibleRowIds.forEach(rId => {
-                        this.updateRowWaktuHtml(rId, data.waktu);
-                    });
-                }
-                if (data && data.auto_evaluator_id) {
-                    document.querySelectorAll('select[data-col-select="evaluator_id"]').forEach(sel => {
-                        if (!sel.disabled && !sel.value) {
-                            sel.value = String(data.auto_evaluator_id);
-                        }
-                    });
-                }
+            const rowIds = [...document.querySelectorAll(`select[data-col-select="${kolom}"]:not(:disabled)`)]
+                .map(select => Number(select.dataset.rowId));
+            if (!rowIds.length) return;
+
+            this.isSaving = true;
+            try {
+                const data = await this.submitEvaluation(config.bulkUrl, {
+                    kolom,
+                    nilai: Number(val),
+                    row_ids: rowIds
+                });
+                data.rows.forEach(row => this.applyConfirmedRow(row, kolom, data.waktu));
                 this.activeBulk[kolom] = { rowId: null, value: '' };
-                this.showToast(data.message || 'Berhasil menerapkan ke seluruh baris!', 'success');
-            })
-            .catch(err => {
-                this.showToast(err.message || 'Gagal menerapkan ke seluruh baris.');
-            });
+                this.showToast(data.message, 'success');
+            } catch (error) {
+                this.showToast(error.message);
+            } finally {
+                this.isSaving = false;
+            }
         },
         init() {
             if (this.isPolling) {

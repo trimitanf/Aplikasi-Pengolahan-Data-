@@ -12,6 +12,7 @@ use App\Services\Iklan\DatasetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DatasetEvaluationController extends Controller
 {
@@ -31,7 +32,7 @@ class DatasetEvaluationController extends Controller
         ]);
 
         try {
-            $result = $action->updateCell($dataset, $item, $validated['kolom'], $validated['nilai'], auth()->user());
+            $result = $action->updateCell($dataset, $item, $validated['kolom'], $validated['nilai'] ?? null, auth()->user());
             return response()->json($result);
         } catch (\Illuminate\Validation\ValidationException $e) {
             return response()->json(['error' => $e->validator->errors()->first()], 422);
@@ -78,6 +79,7 @@ class DatasetEvaluationController extends Controller
                     'success' => true,
                     'message' => $res['message'],
                     'updated_count' => $res['updated_count'],
+                    'rows' => $res['rows'],
                     'auto_evaluator_id' => $res['auto_evaluator_id'],
                     'waktu' => $res['waktu'],
                 ]);
@@ -113,7 +115,9 @@ class DatasetEvaluationController extends Controller
         }
 
         try {
-            $res = $action->assignUpt($dataset, $validated['upt'], $evalId, auth()->user(), $this->datasetService);
+            $res = $this->withLockedDataset($dataset, fn (Dataset $locked) => $action->assignUpt(
+                $locked, $validated['upt'], $evalId, auth()->user(), $this->datasetService
+            ));
             if (! empty($res['is_released'])) {
                 $msg = "Klaim pada UPT '{$res['upt_display']}' berhasil dilepas ({$res['affected']} baris). UPT kini tersedia untuk diambil evaluator lain.";
             } else {
@@ -139,7 +143,7 @@ class DatasetEvaluationController extends Controller
         AssignEvaluatorAction $action
     ): RedirectResponse {
         try {
-            $ownerName = $action->redistributeToOwner($dataset, auth()->user());
+            $ownerName = $this->withLockedDataset($dataset, fn (Dataset $locked) => $action->redistributeToOwner($locked, auth()->user()));
             return back()->with('status', "Seluruh baris berhasil disinkronkan ke pemilik dataset ({$ownerName}).");
         } catch (\Throwable $e) {
             if ($e->getCode() === 403) {
@@ -163,7 +167,7 @@ class DatasetEvaluationController extends Controller
         }
 
         try {
-            $res = $action->transferOwnership($dataset, (int) $targetId, auth()->user());
+            $res = $this->withLockedDataset($dataset, fn (Dataset $locked) => $action->transferOwnership($locked, (int) $targetId, auth()->user()));
             return back()->with('status', "Berhasil mengalihkan kepemilikan dataset ke {$res['to_user_name']} ({$res['affected']} baris).");
         } catch (\Throwable $e) {
             if ($e->getCode() === 403) {
@@ -171,5 +175,10 @@ class DatasetEvaluationController extends Controller
             }
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    protected function withLockedDataset(Dataset $dataset, callable $action): mixed
+    {
+        return DB::transaction(fn () => $action(Dataset::query()->lockForUpdate()->findOrFail($dataset->id)), 3);
     }
 }

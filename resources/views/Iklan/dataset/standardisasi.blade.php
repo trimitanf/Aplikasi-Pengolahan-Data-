@@ -7,66 +7,7 @@
         <span>{{ $dataset->nama_komoditi }} ({{ $dataset->nama_bulan }} {{ $dataset->periode_tahun }})</span>
     </x-slot:breadcrumb>
 
-    <div
-        x-data="{
-            isFinal: {{ $dataset->isFinal() ? 'true' : 'false' }},
-            activeCellSaving: null,
-            toastMessage: null,
-            toastType: 'error',
-            showToast(msg, type = 'error') {
-                this.toastType = type;
-                this.toastMessage = msg;
-                setTimeout(() => { this.toastMessage = null; }, 5000);
-            },
-            saveProgressStandarisasi() {
-                this.showToast('Seluruh hasil standarisasi dan koreksi kode berhasil disimpan!', 'success');
-                setTimeout(() => { window.location.reload(); }, 700);
-            },
-            saveStdCell(itemId, kolom, val) {
-                if (!val) return;
-                this.activeCellSaving = `${itemId}_${kolom}`;
-                const url = '{{ route('dataset.manual-cell.update', ['dataset' => $dataset->id, 'item' => '__ITEM__']) }}'.replace('__ITEM__', itemId);
-                fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify({ kolom: kolom, nilai: val })
-                })
-                .then(async res => {
-                    if (!res.ok) {
-                        const errData = await res.json().catch(() => ({}));
-                        throw new Error(errData.error || errData.message || 'Gagal menyimpan koreksi sel.');
-                    }
-                    return res.json();
-                })
-                .then(() => {
-                    this.activeCellSaving = null;
-                    this.showToast('Kode berhasil disimpan! Memperbarui tabel...', 'success');
-                    setTimeout(() => { window.location.reload(); }, 350);
-                })
-                .catch(err => {
-                    this.activeCellSaving = null;
-                    this.showToast(err.message || 'Terjadi kesalahan saat menyimpan kode.');
-                });
-            }
-        }"
-        class="space-y-5"
-    >
-        <!-- Floating Toast Notification -->
-        <div
-            x-show="toastMessage"
-            x-cloak
-            x-transition
-            :class="toastType === 'success' ? 'bg-emerald-600' : 'bg-rose-600'"
-            class="fixed bottom-6 right-6 z-50 max-w-md text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-3 text-xs font-semibold"
-        >
-            <span x-text="toastMessage"></span>
-            <button type="button" @click="toastMessage = null" class="text-white/80 hover:text-white p-1 cursor-pointer">✕</button>
-        </div>
-
+    <div class="space-y-5">
         <!-- Brief Notification: Unstandardized Master Codes (misal: UPT) -->
         <x-iklan::unstandardized-code-alert :warnings="$unstandardizedWarnings ?? []" />
 
@@ -92,7 +33,7 @@
                 </div>
                 <div>
                     <span class="block text-[11px] font-bold text-gray-400 uppercase tracking-wider">Terstandar Lengkap</span>
-                    <span class="text-xl font-bold text-emerald-700">{{ number_format($totalBaris, 0, ',', '.') }} Baris</span>
+                    <span class="text-xl font-bold text-emerald-700">{{ number_format($terstandarCount, 0, ',', '.') }} Baris</span>
                 </div>
             </div>
         </div>
@@ -112,6 +53,14 @@
 
                 <!-- Right Action Buttons -->
                 <div class="flex flex-wrap items-center gap-2">
+                    @if ($needsPreparation)
+                        <form method="POST" action="{{ route('dataset.konversi.ulang', $dataset) }}">
+                            @csrf
+                            <button type="submit" class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-semibold text-gray-700">
+                                Siapkan Data Terstandarisasi
+                            </button>
+                        </form>
+                    @endif
                     <a
                         href="{{ route('dataset.show', $dataset) }}"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold transition-colors"

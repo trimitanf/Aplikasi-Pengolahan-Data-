@@ -7,7 +7,7 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\DatasetService;
+use App\Services\Iklan\DatasetService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\PemetaanNilaiSeeder;
 use Database\Seeders\TargetIkuSeeder;
@@ -987,7 +987,7 @@ HTML;
         $this->assertCount(0, $issues, 'Tidak boleh ada warning atau error untuk file SIPT OT/OK yang diunggah ke komoditi OBA');
 
         // 3. Jalankan standarisasi untuk memastikan pemetaan jenis_produk akurat (1 untuk OT, 3 untuk OK)
-        app(\App\Services\StandardizationService::class)->standardizeDataset($dataset);
+        app(\App\Services\Iklan\StandardizationService::class)->standardizeDataset($dataset);
 
         $dataIklan = DataIklan::where('dataset_id', $dataset->id)->orderBy('no')->get();
         $this->assertCount(4, $dataIklan);

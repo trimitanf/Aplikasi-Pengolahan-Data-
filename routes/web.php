@@ -1,8 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController;
+use App\Http\Controllers\Admin\PenggunaController;
 use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Iklan\AuditLogController;
-use App\Http\Controllers\Iklan\PenggunaController;
 use Illuminate\Support\Facades\Route;
 
 // Guest Authentication Routes
@@ -24,9 +24,6 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         return redirect()->route('dashboard');
     });
-
-    // Rute Modul Pengawasan Penandaan
-    require __DIR__.'/penandaan.php';
 
     // Menu Administrator Sistem Global (Kelola Pengguna lintas modul & Audit Trail)
     Route::middleware('admin')->group(function () {

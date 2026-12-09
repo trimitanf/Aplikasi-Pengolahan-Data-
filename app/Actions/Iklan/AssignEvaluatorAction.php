@@ -22,6 +22,10 @@ class AssignEvaluatorAction
             throw new Exception('Dataset sudah berstatus Final dan terkunci, penugasan UPT tidak dapat diubah.');
         }
 
+        if (! $dataset->canBeEditedBy($user)) {
+            throw new Exception('Akses Ditolak: Anda tidak berwenang menugaskan UPT pada dataset ini.', 403);
+        }
+
         $selectedUpt = is_numeric($uptVal)
             ? Upt::where('kode', (int) $uptVal)->first()
             : Upt::where('nama', $uptVal)->first();
@@ -120,7 +124,7 @@ class AssignEvaluatorAction
      */
     public function redistributeToOwner(Dataset $dataset, User $user): string
     {
-        if (! $dataset->canBeEditedBy($user)) {
+        if (! $dataset->canBeManagedBy($user)) {
             throw new Exception('Akses Ditolak: Anda tidak memiliki hak akses untuk mereset distribusi evaluator dataset ini.', 403);
         }
 

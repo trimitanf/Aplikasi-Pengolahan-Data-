@@ -6,8 +6,8 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\SiptDatasetReader;
-use App\Services\StandardizationService;
+use App\Services\Iklan\SiptDatasetReader;
+use App\Services\Iklan\StandardizationService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\PemetaanNilaiSeeder;
 use Database\Seeders\TargetIkuSeeder;
@@ -230,6 +230,100 @@ class StandardisasiTest extends TestCase
         // Baris 3 (menunggu evaluasi) tetap null
         $baris3 = DataIklan::where('dataset_id', $this->dataset->id)->whereNull('hasil_evaluasi')->first();
         $this->assertNull($baris3->kualitas_laporan);
+    }
+
+    public function test_bulk_standardisasi_hanya_mengubah_baris_yang_boleh_diedit(): void
+    {
+        $admin = User::create(['name' => 'Admin Bulk', 'username' => 'admin_bulk', 'password' => Hash::make('password123'), 'role' => 'admin', 'is_active' => true]);
+        $other = User::create(['name' => 'Evaluator Bulk', 'username' => 'evaluator_bulk', 'password' => Hash::make('password123'), 'role' => 'evaluator', 'is_active' => true]);
+        $this->dataset->update(['uploaded_by' => $admin->id]);
+        [$editable, $assigned, $locked] = $this->dataset->dataMentah()->orderBy('id')->get()->all();
+        $assigned->update(['evaluator_id' => $other->id, 'kualitas_laporan' => 2]);
+        $locked->update([
+            'evaluator_id' => $this->evaluator->id,
+            'kesimpulan_pusat' => 'Memenuhi Ketentuan',
+            'kualitas_laporan' => 2,
+            'ketepatan_waktu' => 1,
+        ]);
+        app(StandardizationService::class)->standardizeDataset($this->dataset);
+
+        $this->actingAs($this->evaluator)->post(route('dataset.bulk-manual', $this->dataset), [
+            'kolom' => 'kualitas_laporan',
+            'nilai' => 1,
+        ])->assertSessionHas('status');
+
+        $this->assertSame(1, $editable->refresh()->kualitas_laporan);
+        $this->assertSame(2, $assigned->refresh()->kualitas_laporan);
+        $this->assertSame(2, $locked->refresh()->kualitas_laporan);
+        $this->assertSame(1, $editable->dataIklan->kualitas_laporan);
+        $this->assertSame(2, $assigned->dataIklan->kualitas_laporan);
+        $this->assertSame(2, $locked->dataIklan->kualitas_laporan);
+    }
+
+    public function test_ringkasan_standardisasi_mengikuti_status_dan_filter_tabel(): void
+    {
+        $this->dataset->dataMentah()->update([
+            'evaluator_id' => $this->evaluator->id,
+            'kualitas_laporan' => 1,
+            'ketepatan_waktu' => 1,
+        ]);
+        app(StandardizationService::class)->standardizeDataset($this->dataset);
+        $this->dataset->dataIklan()->update(['status_standardisasi' => 'terstandar']);
+        $this->dataset->dataIklan()->where('no', 2)->update(['status_standardisasi' => 'perlu_koreksi']);
+
+        $this->actingAs($this->evaluator)->get(route('dataset.standardisasi', $this->dataset))
+            ->assertOk()->assertViewHas('totalBaris', 3)->assertViewHas('terstandarCount', 2);
+        $this->get(route('dataset.standardisasi', ['dataset' => $this->dataset, 'cari' => 'Kapsul Kuat Perkasa']))
+            ->assertOk()->assertViewHas('totalBaris', 1)->assertViewHas('terstandarCount', 0);
+    }
+
+    public function test_finalisasi_mempertahankan_nomor_resmi_dan_tidak_memakai_ulang_nomor_terbit(): void
+    {
+        $service = app(StandardizationService::class);
+        $legacy = $this->dataset->replicate();
+        $legacy->fill(['nama_file_asli' => 'periode_sebelumnya.xls', 'periode_bulan' => 2, 'status' => 'Sudah Diproses'])->save();
+        $legacyRow = $this->dataset->dataMentah()->firstOrFail()->replicate();
+        $legacyRow->dataset_id = $legacy->id;
+        $legacyRow->save();
+        $legacy->dataIklan()->create([
+            'data_mentah_id' => $legacyRow->id,
+            'periode_tahun' => $legacy->periode_tahun,
+            'is_final' => true,
+            'no' => 25,
+        ]);
+
+        $this->dataset->dataMentah()->limit(1)->update([
+            'kualitas_laporan' => 1,
+            'ketepatan_waktu' => 1,
+        ]);
+        $first = $service->finalizeDataset($this->dataset);
+        $this->assertSame(26, $first['start_no']);
+        $this->assertFalse($first['already_final']);
+
+        $finalizedAt = $this->dataset->fresh()->finalized_at;
+        $legacy->delete();
+        $repeat = $service->finalizeDataset($this->dataset);
+        $this->assertSame(26, $repeat['start_no']);
+        $this->assertTrue($repeat['already_final']);
+        $this->assertEquals($finalizedAt, $this->dataset->fresh()->finalized_at);
+        $this->dataset->delete();
+        $second = $legacy->replicate(['deleted_at']);
+        $second->fill(['nama_file_asli' => 'periode_berikutnya.xls', 'status' => 'Valid'])->save();
+        $secondRow = $legacyRow->replicate();
+        $secondRow->fill(['dataset_id' => $second->id, 'kualitas_laporan' => 1, 'ketepatan_waktu' => 1])->save();
+
+        $this->assertSame(27, $service->finalizeDataset($second)['start_no']);
+        $this->assertDatabaseHas('iklan_nomor_tahunan', ['periode_tahun' => 2026, 'nomor_terakhir' => 27]);
+    }
+
+    public function test_sinkronisasi_mempertahankan_null_pada_baris_tanpa_evaluator_dan_pengunggah(): void
+    {
+        $this->dataset->update(['uploaded_by' => null]);
+        $service = app(StandardizationService::class);
+        $service->standardizeDataset($this->dataset);
+        $service->syncEvaluatedRows($this->dataset);
+
+        $this->assertSame(3, $this->dataset->dataIklan()->whereNull('evaluator_id')->count());
     }
 
     public function test_simpan_final_gagal_jika_kolom_manual_belum_lengkap(): void
@@ -554,7 +648,7 @@ class StandardisasiTest extends TestCase
         $response->assertStatus(403);
     }
 
-    public function test_evaluator_can_save_mapping_rule_and_immediately_resolves_unmapped_row(): void
+    public function test_hanya_admin_dapat_menyimpan_aturan_pemetaan_global(): void
     {
         $service = app(StandardizationService::class);
 
@@ -587,13 +681,19 @@ class StandardisasiTest extends TestCase
         $rawTmk->update(['rincian_tmk' => 'Memberikan hadiah khusus']);
         $this->dataset->update(['uploaded_by' => $this->evaluator->id]);
 
-        $response = $this->actingAs($this->evaluator)->post(route('dataset.mapping.save', $this->dataset), [
+        $mapping = [
             'kolom_sumber' => 'RINCIAN TMK',
             'nilai_sipt' => 'Memberikan hadiah khusus',
             'kode' => '2',
             'grup' => 'rincian_tmk',
-        ]);
+        ];
 
+        $this->actingAs($this->evaluator)->post(route('dataset.mapping.save', $this->dataset), $mapping)
+            ->assertForbidden();
+        $this->assertDatabaseMissing('pemetaan_nilai', ['nilai_sipt' => 'MEMBERIKAN HADIAH KHUSUS']);
+
+        $admin = User::create(['name' => 'Admin Pemetaan', 'username' => 'admin_pemetaan', 'password' => Hash::make('password123'), 'role' => 'admin', 'is_active' => true]);
+        $response = $this->actingAs($admin)->post(route('dataset.mapping.save', $this->dataset), $mapping);
         $response->assertRedirect();
         $response->assertSessionHas('status');
 
@@ -642,6 +742,13 @@ class StandardisasiTest extends TestCase
         $response = $this->actingAs($this->evaluator)->get(route('standarisasi.index'));
         $response->assertOk();
         $response->assertSee('SIPT_1 Jan sd 31 Jan 2026_OK.xls');
+        $response->assertSee('Siapkan Data Terstandarisasi');
+        $this->assertFalse($datasetOk->dataIklan()->exists());
+
+        $this->get(route('dataset.export', $datasetOk))->assertOk();
+        $this->assertFalse($datasetOk->dataIklan()->exists());
+
+        $this->post(route('dataset.konversi.ulang', $datasetOk))->assertSessionHas('status');
 
         // Jumlah baris data_iklan harus sama persis dengan data_mentah (4 baris)
         $mentahRows = DataMentah::where('dataset_id', $datasetOk->id)->orderBy('nomor_baris', 'asc')->get();

@@ -6,7 +6,7 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\StandardizationService;
+use App\Services\Iklan\StandardizationService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\TargetIkuSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;

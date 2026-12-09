@@ -8,8 +8,8 @@ Dokumen ini menjelaskan tata cara penanganan proses latar belakang (Queue Worker
 ## 1. Mekanisme Pemrosesan Dataset (Job & Worker)
 
 Sistem menggunakan Job antrean Laravel:
-- `App\Jobs\ProsesDatasetJob`: Membaca, memvalidasi 26 kolom file SIPT, mendeteksi inkonsistensi data mentah, dan memuatnya ke database.
-- `App\Jobs\StandardizeDatasetJob`: Memproses aturan konversi dan pemetaan nilai ke tabel data final.
+- `App\Jobs\Iklan\ProsesDatasetJob`: Membaca, memvalidasi 26 kolom file SIPT, mendeteksi inkonsistensi data mentah, dan memuatnya ke database.
+- `App\Jobs\Iklan\StandardizeDatasetJob`: Memproses aturan konversi dan pemetaan nilai ke tabel data final.
 
 ### Mekanisme Fallback Cerdas (`dispatchSync`)
 Di dalam `DatasetController::store`, sistem telah dilengkapi logika fallback otomatis:
@@ -33,7 +33,8 @@ NSSM membuat perintah Laravel berjalan sebagai **Windows Service** resmi yang ot
 4. Di jendela GUI yang muncul:
    - **Path**: `C:\laragon\bin\php\php-8.3.x\php.exe` (sesuaikan path PHP Anda)
    - **Startup directory**: `C:\Project\iklan-otsk`
-   - **Arguments**: `artisan queue:work --tries=3 --timeout=120 --sleep=3`
+   - Pastikan retry_after koneksi antrean lebih panjang dari timeout job (contoh: DB_QUEUE_RETRY_AFTER=330).
+   - **Arguments**: `artisan queue:work --tries=3 --timeout=300 --sleep=3`
 5. Klik **Install service**.
 6. Jalankan servicenya:
    ```cmd

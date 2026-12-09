@@ -6,8 +6,8 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\RekapService;
-use App\Services\StandardizationService;
+use App\Services\Iklan\RekapService;
+use App\Services\Iklan\StandardizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

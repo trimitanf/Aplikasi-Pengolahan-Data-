@@ -7,7 +7,7 @@ use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\TargetIku;
 use App\Models\User;
-use App\Services\DashboardService;
+use App\Services\Iklan\DashboardService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

@@ -8,7 +8,7 @@ use App\Models\Dataset;
 use App\Models\PemetaanNilai;
 use App\Models\TargetIku;
 use App\Models\User;
-use App\Services\DashboardService;
+use App\Services\Iklan\DashboardService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\TargetIkuSeeder;
 use Database\Seeders\UptSeeder;

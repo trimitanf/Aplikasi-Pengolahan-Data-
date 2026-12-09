@@ -6,7 +6,7 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\StandardizationService;
+use App\Services\Iklan\StandardizationService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\PemetaanNilaiSeeder;
 use Database\Seeders\TargetIkuSeeder;
@@ -328,6 +328,7 @@ class SkemaBEvaluatorTest extends TestCase
         $evaluator1 = $this->evaluators[0];
         $evaluator2 = $this->evaluators[1];
         $row = DataMentah::where('dataset_id', $this->dataset->id)->first();
+        $this->dataset->update(['uploaded_by' => $this->admin->id]);
         $row->update(['evaluator_id' => null]);
 
         // 1. Evaluator 2 memilih baris ini untuk ditugaskan kepada dirinya sendiri
@@ -406,7 +407,7 @@ class SkemaBEvaluatorTest extends TestCase
         $responseAdmin = $this->actingAs($this->admin)->get(route('dataset.show', $this->dataset));
         $responseAdmin->assertOk();
         $responseAdmin->assertSee('name="evaluator_id"', false);
-        $responseAdmin->assertSee('saveEvaluatorCell');
+        $responseAdmin->assertSee('data-row-evaluator', false);
 
         // Evaluator melihat tampilan tanpa dropdown pengubahan evaluator
         $response = $this->actingAs($evaluator)->get(route('dataset.show', $this->dataset));

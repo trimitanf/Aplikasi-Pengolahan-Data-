@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Iklan;
+namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
@@ -14,7 +14,7 @@ class AuditLogController extends Controller
     public function index(Request $request): View
     {
         if (! Schema::hasTable('audit_logs')) {
-            return view('iklan::audit_log.index', [
+            return view('admin.audit_log.index', [
                 'logs' => new LengthAwarePaginator([], 0, 25),
                 'modules' => collect(),
                 'actions' => collect(),
@@ -49,7 +49,7 @@ class AuditLogController extends Controller
         $modules = AuditLog::select('module')->distinct()->orderBy('module')->pluck('module');
         $actions = AuditLog::select('action')->distinct()->orderBy('action')->pluck('action');
 
-        return view('iklan::audit_log.index', [
+        return view('admin.audit_log.index', [
             'logs' => $logs,
             'modules' => $modules,
             'actions' => $actions,

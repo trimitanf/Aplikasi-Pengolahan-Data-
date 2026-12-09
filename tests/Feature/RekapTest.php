@@ -6,7 +6,7 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\RekapService;
+use App\Services\Iklan\RekapService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\TargetIkuSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,7 +65,7 @@ class RekapTest extends TestCase
      */
     public function test_rekap_service_calculates_exact_benchmark_numbers(): void
     {
-        $mentahIndex = 2;
+        $mentahIndex = $this->dataMentah->id + 1;
         $insertRows = function (int $count, array $attributes) use (&$mentahIndex) {
             $mentahRecords = [];
             for ($i = 0; $i < $count; $i++) {
@@ -190,7 +190,7 @@ class RekapTest extends TestCase
         // With: Ada = 629, Tidak Ada = 254
         // Of Ada 629: Sesuai = 556, Tidak Sesuai = 73
         // Update 883 existing OBA rows to have kategori_iklan = 1
-        $obaEcommerceIds = DataIklan::where('jenis_produk', 1)->limit(883)->pluck('id');
+        $obaEcommerceIds = DataIklan::where('jenis_produk', 1)->orderBy('id')->limit(883)->pluck('id');
         DataIklan::whereIn('id', $obaEcommerceIds)->update(['kategori_iklan' => 1]);
 
         // 629 Ada NIE
@@ -265,7 +265,7 @@ class RekapTest extends TestCase
         // Total 438 E-Commerce rows in SK
         // Ada = 287, Tidak Ada = 151
         // Sesuai = 267, Tidak Sesuai = 20
-        $skEcommerceIds = DataIklan::where('jenis_produk', 2)->limit(438)->pluck('id');
+        $skEcommerceIds = DataIklan::where('jenis_produk', 2)->orderBy('id')->limit(438)->pluck('id');
         DataIklan::whereIn('id', $skEcommerceIds)->update(['kategori_iklan' => 1]);
 
         $skAdaNieIds = $skEcommerceIds->take(287);
@@ -283,6 +283,7 @@ class RekapTest extends TestCase
         // Pick 230 non-ecommerce SK rows
         $skTvRows = DataIklan::where('jenis_produk', 2)
             ->where('kategori_iklan', '!=', 1)
+            ->orderBy('id')
             ->limit(230)
             ->get();
         // Set 150 to kategori 5, 80 to kategori 6

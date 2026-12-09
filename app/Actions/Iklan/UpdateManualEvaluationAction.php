@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Iklan\DashboardService;
 use App\Services\Iklan\StandardizationService;
 use Exception;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class UpdateManualEvaluationAction
@@ -22,8 +23,21 @@ class UpdateManualEvaluationAction
      */
     public function updateCell(Dataset $dataset, DataMentah $item, string $kolom, mixed $nilai, ?User $user): array
     {
+        return DB::transaction(function () use ($dataset, $item, $kolom, $nilai, $user) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+
+            return $this->saveCell($dataset, $item->refresh(), $kolom, $nilai, $user);
+        }, 3);
+    }
+
+    protected function saveCell(Dataset $dataset, DataMentah $item, string $kolom, mixed $nilai, ?User $user): array
+    {
         if ((int) $item->dataset_id !== (int) $dataset->id) {
             throw new Exception('Data tidak ditemukan pada dataset ini.', 404);
+        }
+
+        if ($dataset->isFinal() && $dataset->finalized_at !== null) {
+            throw new Exception('Dataset sudah Final, tidak dapat diubah.', 403);
         }
 
         // 1. Penugasan Evaluator per Baris
@@ -41,8 +55,9 @@ class UpdateManualEvaluationAction
                 if ($nilai !== null && $nilai !== (int) $user->id) {
                     throw new Exception('Akses Ditolak: Anda hanya berwenang menugaskan baris ke akun Anda sendiri.', 403);
                 }
-                if ($nilai === null && $item->evaluator_id !== null && (int) $item->evaluator_id !== (int) $user->id) {
-                    throw new Exception('Akses Ditolak: Anda tidak dapat melepas penugasan evaluator lain.', 403);
+                if (($item->evaluator_id !== null && (int) $item->evaluator_id !== (int) $user->id)
+                    || ($item->evaluator_id === null && ! $dataset->canBeEditedBy($user))) {
+                    throw new Exception('Akses Ditolak: Anda tidak dapat mengubah penugasan baris ini.', 403);
                 }
             }
 
@@ -65,12 +80,15 @@ class UpdateManualEvaluationAction
             }
 
             $this->standardizationService->syncEvaluatedRows($dataset);
-            $evaluatorName = $nilai ? User::find($nilai)?->name : 'Belum Ditugaskan';
+            $item->refresh();
+            $evaluatorName = $item->evaluator?->name ?? 'Belum Ditugaskan';
+            DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
 
             return [
                 'success' => true,
                 'message' => 'Penugasan evaluator tersimpan',
-                'evaluator_id' => $nilai,
+                'nilai' => $item->evaluator_id,
+                'evaluator_id' => $item->evaluator_id,
                 'evaluator_name' => $evaluatorName,
                 'waktu' => $this->formatWaktu($waktu),
             ];
@@ -117,12 +135,13 @@ class UpdateManualEvaluationAction
         }
 
         $this->standardizationService->syncEvaluatedRows($dataset);
-        DashboardService::bumpCacheVersion();
+        DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
 
         return [
             'success' => true,
             'message' => 'Tersimpan',
-            'evaluator_id' => $assignedEvaluatorId,
+            'nilai' => $validatedNilai,
+            'evaluator_id' => $item->refresh()->evaluator_id,
             'is_manual_complete' => $item->isManualComplete(),
             'waktu' => $this->formatWaktu($waktu),
         ];
@@ -132,6 +151,16 @@ class UpdateManualEvaluationAction
      * Bulk update manual evaluation cells.
      */
     public function bulkUpdate(Dataset $dataset, string $kolom, mixed $rawNilai, ?string $cakupan, ?array $rowIds, ?User $user): array
+    {
+        return DB::transaction(function () use ($dataset, $kolom, $rawNilai, $cakupan, $rowIds, $user) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            abort_unless($dataset->canBeEditedBy($user) && ! $dataset->isFinal(), 403, 'Akses Ditolak.');
+
+            return $this->saveBulk($dataset, $kolom, $rawNilai, $cakupan, $rowIds, $user);
+        }, 3);
+    }
+
+    protected function saveBulk(Dataset $dataset, string $kolom, mixed $rawNilai, ?string $cakupan, ?array $rowIds, User $user): array
     {
         if ($kolom === 'evaluator_id') {
             if ($rawNilai !== '' && ! is_null($rawNilai)) {
@@ -146,7 +175,11 @@ class UpdateManualEvaluationAction
             $nilaiVal = in_array((int) $rawNilai, [1, 2], true) ? (int) $rawNilai : null;
         }
 
-        if (! empty($rowIds)) {
+        if ($kolom === 'evaluator_id' && ! $user->isAdmin() && $nilaiVal !== null && $nilaiVal !== (int) $user->id) {
+            abort(403, 'Akses Ditolak: Anda hanya berwenang menugaskan baris ke akun Anda sendiri.');
+        }
+
+        if ($rowIds !== null) {
             $query = DataMentah::where('dataset_id', $dataset->id)
                 ->whereIn('id', $rowIds);
         } else {
@@ -225,12 +258,24 @@ class UpdateManualEvaluationAction
             default => $kolom,
         };
 
-        DashboardService::bumpCacheVersion();
+        $confirmedRows = $rowIds === null ? [] : $dataset->dataMentah()
+            ->whereIntegerInRaw('id', $updatedIds)
+            ->get(array_unique(['id', 'evaluator_id', $kolom]))
+            ->map(fn (DataMentah $row) => [
+                'id' => $row->id,
+                'nilai' => $row->{$kolom},
+                'evaluator_id' => $row->evaluator_id,
+            ])->all();
+
+        if ($updatedCount > 0) {
+            DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
+        }
 
         return [
             'success' => true,
             'message' => "Berhasil menerapkan {$namaKolom} ke {$updatedCount} baris.",
             'updated_count' => $updatedCount,
+            'rows' => $confirmedRows,
             'auto_evaluator_id' => $autoEvaluatorId,
             'nama_kolom' => $namaKolom,
             'nilai_val' => $nilaiVal,

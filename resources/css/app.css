@@ -33,6 +33,10 @@ body {
     color: var(--text);
 }
 
+[x-cloak] {
+    display: none !important;
+}
+
 .break-all {
     word-break: break-all !important;
     overflow-wrap: anywhere !important;

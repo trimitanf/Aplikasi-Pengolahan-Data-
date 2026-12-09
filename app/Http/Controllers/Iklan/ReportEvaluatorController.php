@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -155,7 +156,7 @@ class ReportEvaluatorController extends Controller
 
                 if (empty($item['upt_list'])) {
                     $sheet->setCellValue("A{$startRow}", $idx + 1);
-                    $sheet->setCellValue("B{$startRow}", $item['evaluator_name']);
+                    $sheet->setCellValueExplicit("B{$startRow}", $item['evaluator_name'], DataType::TYPE_STRING);
                     $sheet->setCellValue("C{$startRow}", 'Belum ada UPT dikerjakan');
                     $sheet->setCellValue("D{$startRow}", 0);
                     $sheet->setCellValue("E{$startRow}", $waktuFormatted);
@@ -166,7 +167,7 @@ class ReportEvaluatorController extends Controller
                     }
 
                     $sheet->setCellValue("A{$startRow}", $idx + 1);
-                    $sheet->setCellValue("B{$startRow}", $item['evaluator_name']);
+                    $sheet->setCellValueExplicit("B{$startRow}", $item['evaluator_name'], DataType::TYPE_STRING);
                     $sheet->setCellValue("D{$startRow}", $item['total_baris']);
                     $sheet->setCellValue("E{$startRow}", $waktuFormatted);
 

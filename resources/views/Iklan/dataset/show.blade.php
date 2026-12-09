@@ -23,13 +23,13 @@
             csrfToken: '{{ csrf_token() }}',
             statusUrl: '{{ route('dataset.status', $dataset) }}',
             bulkUrl: '{{ route('dataset.mentah-bulk-manual', $dataset) }}',
-            manualCellUrlTemplate: '{{ route('dataset.mentah-cell.update', ['dataset' => $dataset->id, 'item' => '__ITEM__']) }}',
-            visibleRowIds: [{{ $rows->pluck('id')->implode(',') }}]
+            manualCellUrlTemplate: '{{ route('dataset.mentah-cell.update', ['dataset' => $dataset->id, 'item' => '__ITEM__']) }}'
         })"
         class="space-y-5"
     >
         <!-- Floating Toast Notification -->
         <div
+            role="status"
             x-show="toastMessage"
             x-cloak
             x-transition
@@ -362,7 +362,7 @@
                     </div>
 
                     <div class="flex items-center gap-2 flex-wrap">
-                        @if ($claimState === 'available')
+                        @if ($canEdit && $claimState === 'available')
                             <form method="POST" action="{{ route('dataset.assign-upt', $dataset) }}">
                                 @csrf
                                 <input type="hidden" name="upt" value="{{ $filterUpt }}">
@@ -372,7 +372,7 @@
                                     <span>Ambil & Klaim UPT Ini</span>
                                 </button>
                             </form>
-                        @elseif ($claimState === 'mine_in_progress')
+                        @elseif ($canEdit && $claimState === 'mine_in_progress')
                             <form method="POST" action="{{ route('dataset.assign-upt', $dataset) }}" onsubmit="return confirm('Apakah Anda yakin ingin melepas klaim UPT ini? UPT akan dapat diambil oleh evaluator lain.')">
                                 @csrf
                                 <input type="hidden" name="upt" value="{{ $filterUpt }}">
@@ -446,7 +446,7 @@
                                 $isMine = auth()->check() && (int) auth()->id() === (int) $row->evaluator_id;
                                 $isUnassigned = is_null($row->evaluator_id);
                                 $isAdmin = auth()->check() && auth()->user()->isAdmin();
-                                $canEditThisRow = ! $dataset->isFinal() && ($isAdmin || $isMine || $isUnassigned);
+                                $canEditThisRow = ! $dataset->isFinal() && ($isAdmin || $isMine || ($isUnassigned && $canEdit));
                                 $isLockedByOther = ! $isAdmin && ! $isMine && ! $isUnassigned;
                             @endphp
                             <tr class="hover:bg-blue-50/30 transition-colors {{ $isLockedByOther ? 'bg-slate-50/70' : '' }}">
@@ -501,8 +501,11 @@
                                     @else
                                         <select
                                             data-col-select="kualitas_laporan"
+                                            data-row-id="{{ $row->id }}"
+                                            data-saved-value="{{ $row->kualitas_laporan }}"
                                             @focus="activateBulkOption({{ $row->id }}, 'kualitas_laporan', $event.target.value)"
-                                            @change="saveCell({{ $row->id }}, 'kualitas_laporan', $event.target.value)"
+                                            @change="saveCell({{ $row->id }}, 'kualitas_laporan', $event.target)"
+                                            :disabled="isSaving || {{ $canEditThisRow ? 'false' : 'true' }}"
                                             @disabled(! $canEditThisRow)
                                             class="w-full text-center rounded border border-gray-300 py-1 px-1 text-xs font-medium {{ $canEditThisRow ? 'bg-white text-gray-900 cursor-pointer' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }}"
                                         >
@@ -513,6 +516,7 @@
                                         <div x-show="activeBulk.kualitas_laporan.rowId === {{ $row->id }} && activeBulk.kualitas_laporan.value !== ''" x-cloak class="mt-1">
                                             <button
                                                 type="button"
+                                                :disabled="isSaving"
                                                 @click="applyToAllRows('kualitas_laporan', activeBulk.kualitas_laporan.value)"
                                                 class="w-full px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] transition-colors cursor-pointer"
                                             >
@@ -538,8 +542,11 @@
                                     @else
                                         <select
                                             data-col-select="ketepatan_waktu"
+                                            data-row-id="{{ $row->id }}"
+                                            data-saved-value="{{ $row->ketepatan_waktu }}"
                                             @focus="activateBulkOption({{ $row->id }}, 'ketepatan_waktu', $event.target.value)"
-                                            @change="saveCell({{ $row->id }}, 'ketepatan_waktu', $event.target.value)"
+                                            @change="saveCell({{ $row->id }}, 'ketepatan_waktu', $event.target)"
+                                            :disabled="isSaving || {{ $canEditThisRow ? 'false' : 'true' }}"
                                             @disabled(! $canEditThisRow)
                                             class="w-full text-center rounded border border-gray-300 py-1 px-1 text-xs font-medium {{ $canEditThisRow ? 'bg-white text-gray-900 cursor-pointer' : 'bg-gray-100 text-gray-400 cursor-not-allowed' }}"
                                         >
@@ -550,6 +557,7 @@
                                         <div x-show="activeBulk.ketepatan_waktu.rowId === {{ $row->id }} && activeBulk.ketepatan_waktu.value !== ''" x-cloak class="mt-1">
                                             <button
                                                 type="button"
+                                                :disabled="isSaving"
                                                 @click="applyToAllRows('ketepatan_waktu', activeBulk.ketepatan_waktu.value)"
                                                 class="w-full px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] transition-colors cursor-pointer"
                                             >
@@ -570,9 +578,12 @@
                                             <select
                                                 name="evaluator_id"
                                                 data-col-select="evaluator_id"
+                                                data-row-id="{{ $row->id }}"
+                                                data-saved-value="{{ $row->evaluator_id }}"
                                                 data-row-evaluator="{{ $row->id }}"
                                                 @focus="activateBulkOption({{ $row->id }}, 'evaluator_id', $event.target.value)"
-                                                @change="saveEvaluatorCell({{ $row->id }}, $event.target.value)"
+                                                @change="saveCell({{ $row->id }}, 'evaluator_id', $event.target)"
+                                                :disabled="isSaving"
                                                 class="w-full rounded border border-gray-300 py-1 px-1.5 text-xs font-semibold focus:outline-none bg-white text-gray-900 cursor-pointer"
                                             >
                                                 <option value="">-- Pilih Evaluator --</option>
@@ -585,6 +596,7 @@
                                             <div x-show="activeBulk.evaluator_id.rowId === {{ $row->id }} && activeBulk.evaluator_id.value !== ''" x-cloak class="mt-1">
                                                 <button
                                                     type="button"
+                                                    :disabled="isSaving"
                                                     @click="applyToAllRows('evaluator_id', activeBulk.evaluator_id.value)"
                                                     class="w-full px-2 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] transition-colors cursor-pointer"
                                                 >

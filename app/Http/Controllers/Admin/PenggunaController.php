@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Iklan;
+namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -48,7 +48,7 @@ class PenggunaController extends Controller
             'total_aktif' => User::where('is_active', true)->count(),
         ];
 
-        return view('iklan::pengguna.index', [
+        return view('admin.pengguna.index', [
             'users' => $users,
             'stats' => $stats,
             'cari' => $request->query('cari'),

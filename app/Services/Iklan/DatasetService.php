@@ -22,7 +22,14 @@ class DatasetService
      */
     public function process(Dataset $dataset): void
     {
-        $dataset->update(['status' => 'Diproses']);
+        $started = Dataset::query()->whereKey($dataset->id)
+            ->whereIn('status', ['Diunggah', 'Diproses', 'Gagal'])
+            ->update(['status' => 'Diproses']);
+        if ($started === 0 && $dataset->refresh()->status !== 'Diproses') {
+            return;
+        }
+
+        $dataset->refresh();
 
         try {
             $relativePath = str_starts_with($dataset->path_file, 'private/')
@@ -32,7 +39,7 @@ class DatasetService
             $filePath = Storage::disk('private')->path($relativePath);
             $parsed = $this->reader->read($filePath);
 
-            $this->validateAndPersist($dataset, $parsed);
+            $this->validateAndPersist($dataset, $parsed, fromQueue: true);
         } catch (\Throwable $e) {
             $pesan = $e instanceof \Illuminate\Database\QueryException
                 ? 'Gagal menyimpan data ke basis data: ' . ($e->errorInfo[2] ?? $e->getMessage())
@@ -41,15 +48,19 @@ class DatasetService
             $pesanClean = \Illuminate\Support\Str::limit($pesan, 5000);
 
             try {
-                $dataset->issues()->create([
-                    'tingkat' => 'error',
-                    'pesan' => $pesanClean,
-                ]);
+                DB::transaction(function () use ($dataset, $pesanClean) {
+                    $updated = Dataset::query()->whereKey($dataset->id)->where('status', 'Diproses')->update([
+                        'status' => 'Gagal',
+                        'catatan' => $pesanClean,
+                    ]);
 
-                $dataset->update([
-                    'status' => 'Gagal',
-                    'catatan' => $pesanClean,
-                ]);
+                    if ($updated > 0) {
+                        $dataset->issues()->create([
+                            'tingkat' => 'error',
+                            'pesan' => $pesanClean,
+                        ]);
+                    }
+                }, 3);
             } catch (\Throwable $loggingError) {
                 \Illuminate\Support\Facades\Log::error('Gagal mencatat dataset issue: ' . $loggingError->getMessage());
             }
@@ -59,7 +70,7 @@ class DatasetService
     /**
      * Validate parsed data and persist to data_mentah and dataset_issues.
      */
-    public function validateAndPersist(Dataset $dataset, array $parsed): void
+    public function validateAndPersist(Dataset $dataset, array $parsed, bool $fromQueue = false): void
     {
         $issues = [];
         $header = $parsed['header'] ?? [];
@@ -317,7 +328,14 @@ class DatasetService
                 && ($issue['tingkat'] ?? '') === 'error';
         });
 
-        DB::transaction(function () use ($dataset, $issues, $rows, $hasFatalError, $menungguEvaluasiCount) {
+        $period = $dataset->only(['periode_mulai', 'periode_akhir']);
+
+        DB::transaction(function () use ($dataset, $period, $issues, $rows, $hasFatalError, $menungguEvaluasiCount, $fromQueue) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            if ($dataset->isFinal() || ($fromQueue && $dataset->status !== 'Diproses')) {
+                return;
+            }
+
             // Hapus issues lama jika ada
             $dataset->issues()->delete();
 
@@ -372,7 +390,12 @@ class DatasetService
                 'status' => $status,
                 'jumlah_baris' => count($rows),
                 'jumlah_menunggu_evaluasi' => $menungguEvaluasiCount,
+                ...$period,
             ]);
+
+            if (! $hasFatalError) {
+                app(StandardizationService::class)->standardizeDataset($dataset, updateStatus: false);
+            }
         });
     }
 

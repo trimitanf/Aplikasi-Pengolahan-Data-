@@ -8,6 +8,7 @@ use App\Models\Dataset;
 use App\Models\MasterKode;
 use App\Models\PemetaanNilai;
 use App\Models\Upt;
+use DomainException;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -21,25 +22,25 @@ class StandardizationService
     protected ?Collection $cachedPemetaan = null;
 
    
-    public function standardizeDataset(Dataset $dataset): void
+    public function standardizeDataset(Dataset $dataset, bool $updateStatus = true): void
     {
-        $this->loadCaches();
+        DB::transaction(function () use ($dataset, $updateStatus) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            if ($dataset->isFinal()) {
+                return;
+            }
 
-        $rawRows = $dataset->dataMentah()->orderBy('nomor_baris', 'asc')->orderBy('id', 'asc')->get();
-        if ($rawRows->isEmpty()) {
-            return;
-        }
+            $this->loadCaches();
 
-      
-        $existingRecords = DataIklan::withTrashed()
-            ->where('dataset_id', $dataset->id)
-            ->get()
-            ->keyBy('data_mentah_id');
-        $existingKualitas = $existingRecords->pluck('kualitas_laporan', 'data_mentah_id')->toArray();
-        $existingKetepatan = $existingRecords->pluck('ketepatan_waktu', 'data_mentah_id')->toArray();
-        $existingNo = $existingRecords->pluck('no', 'data_mentah_id')->toArray();
+            $rawRows = $dataset->dataMentah()->orderBy('nomor_baris')->orderBy('id')->get();
+            if ($rawRows->isEmpty()) {
+                return;
+            }
 
-        DB::transaction(function () use ($dataset, $rawRows, $existingKualitas, $existingKetepatan, $existingNo) {
+            $existingRecords = $dataset->dataIklan()->withTrashed()->get()->keyBy('data_mentah_id');
+            $existingKualitas = $existingRecords->pluck('kualitas_laporan', 'data_mentah_id');
+            $existingKetepatan = $existingRecords->pluck('ketepatan_waktu', 'data_mentah_id');
+
             $rawIds = $rawRows->pluck('id')->all();
 
             DataIklan::withTrashed()
@@ -117,88 +118,63 @@ class StandardizationService
                 );
             }
 
-            $this->refreshDatasetCompletionStatus($dataset);
-        });
+            if ($updateStatus) {
+                $this->refreshDatasetCompletionStatus($dataset);
+            }
+        }, 3);
     }
 
     
     public function syncEvaluatedRows(Dataset $dataset): void
     {
+        if ($dataset->refresh()->isFinal()) {
+            return;
+        }
+
         $mentahCount = $dataset->dataMentah()->count();
-        $iklanCount = DataIklan::where('dataset_id', $dataset->id)->count();
-
-        if ($mentahCount > 0 && $iklanCount !== $mentahCount) {
+        if ($mentahCount > 0 && $dataset->dataIklan()->count() !== $mentahCount) {
             $this->standardizeDataset($dataset);
-
-            return;
         }
 
-       
-        $hasOutdatedNie = ! $dataset->isFinal() && DataIklan::where('dataset_id', $dataset->id)
-            ->whereNotNull('pencantuman_nie')
-            ->whereHas('dataMentah', function ($q) {
-                $q->whereNull('pencantuman_nomor_izin_edar')
-                    ->orWhere('pencantuman_nomor_izin_edar', '')
-                    ->orWhere('pencantuman_nomor_izin_edar', '-');
-            })
-            ->exists();
-
-        if ($hasOutdatedNie) {
-            $this->standardizeDataset($dataset);
-
-            return;
+        if ($dataset->uploaded_by !== null) {
+            $dataset->dataMentah()
+                ->whereNull('evaluator_id')
+                ->whereNotNull('kualitas_laporan')
+                ->whereNotNull('ketepatan_waktu')
+                ->update(['evaluator_id' => $dataset->uploaded_by]);
         }
 
-        // Sinkronkan data evaluasi manual (evaluator_id, kualitas_laporan, ketepatan_waktu, kesesuaian_evaluasi)
-        // langsung dari DataMentah ke DataIklan sesuai data terbaru
         if (DB::getDriverName() === 'sqlite') {
-            $evaluatedMentah = DataMentah::where('dataset_id', $dataset->id)
-                ->get(['id', 'evaluator_id', 'kualitas_laporan', 'ketepatan_waktu', 'kesesuaian_evaluasi']);
-            foreach ($evaluatedMentah as $dm) {
-                $evaluatorId = $dm->evaluator_id;
-                if ($evaluatorId === null && $dm->kualitas_laporan !== null && $dm->ketepatan_waktu !== null) {
-                    $evaluatorId = $dataset->uploaded_by;
-                    if ($evaluatorId) {
-                        $dm->update(['evaluator_id' => $evaluatorId]);
-                    }
+            $dataset->dataMentah()->chunkById(500, function ($rows) use ($dataset) {
+                foreach ($rows as $row) {
+                    $dataset->dataIklan()
+                        ->where('data_mentah_id', $row->id)
+                        ->toBase()->update($row->only(['evaluator_id', 'kualitas_laporan', 'ketepatan_waktu', 'kesesuaian_evaluasi']));
                 }
-                DataIklan::where('data_mentah_id', $dm->id)->update([
-                    'evaluator_id' => $evaluatorId,
-                    'kualitas_laporan' => $dm->kualitas_laporan,
-                    'ketepatan_waktu' => $dm->ketepatan_waktu,
-                    'kesesuaian_evaluasi' => $dm->kesesuaian_evaluasi,
-                ]);
-            }
+            });
         } else {
-            if ($dataset->uploaded_by) {
-                DataMentah::where('dataset_id', $dataset->id)
-                    ->whereNull('evaluator_id')
-                    ->whereNotNull('kualitas_laporan')
-                    ->whereNotNull('ketepatan_waktu')
-                    ->update(['evaluator_id' => $dataset->uploaded_by]);
-            }
-
             DB::table('data_iklan as di')
                 ->join('data_mentah as dm', 'di.data_mentah_id', '=', 'dm.id')
                 ->where('di.dataset_id', $dataset->id)
+                ->whereNull('di.deleted_at')
+                ->whereNull('dm.deleted_at')
                 ->update([
-                    'di.evaluator_id' => DB::raw('COALESCE(dm.evaluator_id, ' . ((int) ($dataset->uploaded_by ?? 0)) . ')'),
+                    'di.evaluator_id' => DB::raw('dm.evaluator_id'),
                     'di.kualitas_laporan' => DB::raw('dm.kualitas_laporan'),
                     'di.ketepatan_waktu' => DB::raw('dm.ketepatan_waktu'),
                     'di.kesesuaian_evaluasi' => DB::raw('dm.kesesuaian_evaluasi'),
                 ]);
         }
 
-        DataIklan::where('dataset_id', $dataset->id)
+        $dataset->dataIklan()
             ->whereNotNull('kualitas_laporan')
             ->whereNotNull('ketepatan_waktu')
             ->where('is_final', false)
             ->update(['is_final' => true]);
 
-        DataIklan::where('dataset_id', $dataset->id)
-            ->where(function ($q) {
-                $q->whereNull('kualitas_laporan')
-                    ->orWhereNull('ketepatan_waktu');
+        $dataset->dataIklan()
+            ->where(function ($query) {
+                $query->whereNull('kualitas_laporan')->orWhereNull('ketepatan_waktu');
             })
             ->where('is_final', true)
             ->update(['is_final' => false]);
@@ -206,29 +182,13 @@ class StandardizationService
         $this->refreshDatasetCompletionStatus($dataset);
     }
 
-    
-    public function refreshDatasetCompletionStatus(Dataset $dataset): void
+    protected function refreshDatasetCompletionStatus(Dataset $dataset): void
     {
-        $periodDatasetsQuery = Dataset::where('periode_tahun', $dataset->periode_tahun)
-            ->where('periode_bulan', $dataset->periode_bulan)
-            ->whereNotIn('status', ['Final', 'Gagal', 'Ditolak', 'Terstandardisasi']);
-
-        if (in_array($dataset->komoditi, ['OBA', 'OT'], true)) {
-            $periodDatasetsQuery->whereIn('komoditi', ['OBA', 'OT']);
-        } else {
-            $periodDatasetsQuery->where('komoditi', $dataset->komoditi);
-        }
-
-        $periodDatasetIds = $periodDatasetsQuery->pluck('id')->toArray();
-
-        if (! empty($periodDatasetIds)) {
-            Dataset::whereIn('id', $periodDatasetIds)->update([
-                'status' => 'Terstandardisasi',
-            ]);
-        }
+        Dataset::query()->whereKey($dataset->id)
+            ->whereIn('status', ['Valid', 'Terstandardisasi'])
+            ->update(['status' => 'Terstandardisasi']);
     }
 
-    
     public function standardizeRow(Dataset $dataset, DataMentah $raw): array
     {
         $this->loadCaches();
@@ -310,38 +270,62 @@ class StandardizationService
     
     public function finalizeDataset(Dataset $dataset): array
     {
-        $this->syncEvaluatedRows($dataset);
+        return DB::transaction(function () use ($dataset) {
+            $sequence = DB::table('iklan_nomor_tahunan')->where('periode_tahun', $dataset->periode_tahun);
+            DB::table('iklan_nomor_tahunan')->upsert([
+                'periode_tahun' => $dataset->periode_tahun,
+                'nomor_terakhir' => 0,
+            ], ['periode_tahun'], ['periode_tahun']);
+            $lastNumber = (int) $sequence->lockForUpdate()->first()->nomor_terakhir;
 
-        $evaluatedItems = DataIklan::where('dataset_id', $dataset->id)
-            ->where('is_final', true)
-            ->orderBy('no', 'asc')
-            ->get();
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            $alreadyFinal = $dataset->isFinal();
+            if (! $alreadyFinal && ! in_array($dataset->status, ['Valid', 'Terstandardisasi'], true)) {
+                throw new DomainException('Dataset harus selesai diproses dan valid sebelum difinalkan.');
+            }
 
-        if ($evaluatedItems->isEmpty()) {
-            throw new Exception('Belum ada baris data yang selesai dievaluasi (Kualitas Laporan, Ketepatan Waktu, dan Evaluator harus diisi).');
-        }
+            if (! $alreadyFinal) {
+                $this->syncEvaluatedRows($dataset);
+            }
 
-        $maxPreviousNo = (int) DataIklan::where('periode_tahun', $dataset->periode_tahun)
-            ->where('dataset_id', '!=', $dataset->id)
-            ->where('is_final', true)
-            ->max('no');
+            $evaluatedItems = $dataset->dataIklan()
+                ->where('is_final', true)
+                ->orderBy('no')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-        $currentNo = $maxPreviousNo;
-        foreach ($evaluatedItems as $item) {
-            $currentNo++;
-            $item->update(['no' => $currentNo]);
-        }
+            if ($evaluatedItems->isEmpty()) {
+                throw new DomainException('Belum ada baris data yang selesai dievaluasi.');
+            }
 
-        $dataset->update([
-            'status' => 'Final',
-            'finalized_at' => now(),
-        ]);
+            if (! $alreadyFinal) {
+                // Pertahankan nomor yang sudah diterbitkan sebelum tabel penomoran dibuat.
+                $previousNumber = (int) DataIklan::withTrashed()
+                    ->where('is_final', true)
+                    ->whereHas('dataset', function ($query) use ($dataset) {
+                        $query->withTrashed()
+                            ->where('periode_tahun', $dataset->periode_tahun)
+                            ->whereIn('status', ['Final', 'Sudah Diproses']);
+                    })
+                    ->max('no');
 
-        return [
-            'start_no' => (int) $evaluatedItems->first()->fresh()->no,
-            'end_no' => (int) $evaluatedItems->last()->fresh()->no,
-            'total' => $evaluatedItems->count(),
-        ];
+                $nextNumber = max($lastNumber, $previousNumber);
+                foreach ($evaluatedItems as $item) {
+                    $item->update(['no' => ++$nextNumber]);
+                }
+
+                $sequence->update(['nomor_terakhir' => $nextNumber]);
+                $dataset->update(['status' => 'Final', 'finalized_at' => now()]);
+            }
+
+            return [
+                'start_no' => $evaluatedItems->first()->no,
+                'end_no' => $evaluatedItems->last()->no,
+                'total' => $evaluatedItems->count(),
+                'already_final' => $alreadyFinal,
+            ];
+        }, 3);
     }
 
     public function getUnmappedSummaries(Dataset $dataset): array

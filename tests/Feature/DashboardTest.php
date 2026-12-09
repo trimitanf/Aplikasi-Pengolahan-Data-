@@ -6,7 +6,7 @@ use App\Models\DataIklan;
 use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\User;
-use App\Services\DashboardService;
+use App\Services\Iklan\DashboardService;
 use Database\Seeders\MasterKodeSeeder;
 use Database\Seeders\TargetIkuSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -279,7 +279,7 @@ class DashboardTest extends TestCase
         ]);
 
         $service = app(DashboardService::class);
-        $rekapService = app(\App\Services\RekapService::class);
+        $rekapService = app(\App\Services\Iklan\RekapService::class);
 
         $metricsBefore = $service->computeMetrics(2026);
         $rekapBefore = $rekapService->calculate(2026);

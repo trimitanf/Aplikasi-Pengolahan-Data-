@@ -8,7 +8,8 @@
 
     <div class="space-y-6">
         @if (!empty($tableMissing))
-            <x-alert variant="warning" title="Tabel Audit Log Belum Dimigrasi">
+            <x-alert type="warning">
+                <strong class="block font-bold mb-0.5">Tabel Audit Log Belum Dimigrasi</strong>
                 Tabel <code>audit_logs</code> belum tersedia di database. Jalankan perintah <code>php artisan migrate</code> untuk mengaktifkan pencatatan log aktivitas.
             </x-alert>
         @endif

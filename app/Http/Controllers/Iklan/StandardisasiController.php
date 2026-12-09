@@ -4,19 +4,20 @@ namespace App\Http\Controllers\Iklan;
 
 use App\Http\Controllers\Controller;
 use App\Models\DataIklan;
-use App\Models\DataMentah;
 use App\Models\Dataset;
 use App\Models\MasterKode;
 use App\Models\Upt;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\Iklan\DashboardService;
 use App\Services\Iklan\ExportStandardisasiService;
 use App\Services\Iklan\StandardizationService;
-use Exception;
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -92,18 +93,10 @@ class StandardisasiController extends Controller
 
     protected function getEvaluatedQueryForDataset(Dataset $dataset): Builder
     {
-        if (! DataIklan::where('dataset_id', $dataset->id)->exists()) {
-            $this->standardizationService->standardizeDataset($dataset);
-        }
-
         $user = auth()->user();
 
         if ($user && $user->isAdmin()) {
-            $siblingSessions = $dataset->getSiblingSessions();
-            foreach ($siblingSessions as $sib) {
-                $this->standardizationService->syncEvaluatedRows($sib);
-            }
-            $siblingIds = $siblingSessions->pluck('id')->all();
+            $siblingIds = $dataset->getSiblingSessions()->pluck('id')->all();
 
             $allEvaluatedInGroup = DataIklan::whereIn('dataset_id', $siblingIds)
                 ->whereNotNull('evaluator_id')
@@ -121,9 +114,6 @@ class StandardisasiController extends Controller
 
             return DataIklan::whereIn('id', $dedupedIds);
         }
-
-        // Pastikan DataIklan selalu sinkron dengan DataMentah & baris yang telah dievaluasi otomatis is_final = true
-        $this->standardizationService->syncEvaluatedRows($dataset);
 
         return DataIklan::where('dataset_id', $dataset->id)
             ->whereNotNull('evaluator_id')
@@ -146,17 +136,7 @@ class StandardisasiController extends Controller
             $baseEvaluatedQuery->where('evaluator_id', $request->integer('evaluator_id'));
         }
 
-        // Summary Counters (sesuai baris yang dievaluasi oleh evaluator terkait)
-        $totalBaris = (clone $baseEvaluatedQuery)->count();
-        $terstandarCount = $totalBaris;
-        $perluKoreksiCount = 0;
-        $menungguEvaluasiCount = 0;
-        $manualTerisiCount = $totalBaris;
-
-        // Query Rows
         $query = (clone $baseEvaluatedQuery)->with(['dataMentah', 'evaluator']);
-
-        $filter = $request->query('filter', 'semua');
 
         if ($request->filled('upt')) {
             $query->where('upt', (int) $request->query('upt'));
@@ -171,6 +151,14 @@ class StandardisasiController extends Controller
                     ->orWhere('tempat_pengambilan_iklan', 'like', $keyword);
             });
         }
+
+        $statusCounts = (clone $query)
+            ->selectRaw('status_standardisasi, COUNT(*) as total')
+            ->groupBy('status_standardisasi')
+            ->pluck('total', 'status_standardisasi');
+        $needsPreparation = $canEdit && ! $dataset->isFinal()
+            && in_array($dataset->status, ['Valid', 'Terstandardisasi'], true)
+            && $dataset->dataMentah()->whereDoesntHave('dataIklan')->exists();
 
         $perPage = $request->integer('per_page', 500);
         if (! in_array($perPage, [50, 100, 500, 1000, 5000], true)) {
@@ -208,13 +196,10 @@ class StandardisasiController extends Controller
             'uptList' => $uptList,
             'filterUpt' => $request->query('upt'),
             'filterEvaluatorId' => ($user && $user->isAdmin()) ? $request->query('evaluator_id') : null,
-            'filter' => $filter,
             'cari' => $request->query('cari'),
-            'totalBaris' => $totalBaris,
-            'terstandarCount' => $terstandarCount,
-            'perluKoreksiCount' => $perluKoreksiCount,
-            'menungguEvaluasiCount' => $menungguEvaluasiCount,
-            'manualTerisiCount' => $manualTerisiCount,
+            'totalBaris' => $statusCounts->sum(),
+            'terstandarCount' => $statusCounts->get('terstandar', 0),
+            'needsPreparation' => $needsPreparation,
             'unmappedSummaries' => $unmappedSummaries,
             'masterDict' => $masterDict,
             'unstandardizedWarnings' => $dataset->getUnstandardizedWarnings(),
@@ -239,21 +224,22 @@ class StandardisasiController extends Controller
 
     public function updateManualCell(Request $request, Dataset $dataset, DataIklan $item): JsonResponse
     {
+        return DB::transaction(function () use ($request, $dataset, $item) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+
+            return $this->saveManualCell($request, $dataset, $item->refresh());
+        }, 3);
+    }
+
+    protected function saveManualCell(Request $request, Dataset $dataset, DataIklan $item): JsonResponse
+    {
         if ((int) $item->dataset_id !== (int) $dataset->id) {
             return response()->json(['error' => 'Data tidak ditemukan pada dataset ini.'], 404);
         }
 
-        $user = auth()->user();
-        $canEditRow = $user->isAdmin() ||
-            (int) $item->evaluator_id === (int) $user->id ||
-            ($item->evaluator_id === null && ($dataset->uploaded_by === null || (int) $dataset->uploaded_by === (int) $user->id));
-
-        if (! $canEditRow) {
-            return response()->json(['error' => 'Akses Ditolak: Baris ini ditugaskan kepada evaluator lain.'], 403);
-        }
-
-        if ($dataset->isFinal() || $item->is_final) {
-            return response()->json(['error' => 'Dataset sudah Final, tidak dapat diubah.'], 403);
+        $user = $request->user();
+        if ($dataset->isFinal() || ! $this->editableRows($dataset, $user)->whereKey($item->id)->exists()) {
+            return response()->json(['error' => 'Akses Ditolak: Baris ini terkunci atau ditugaskan kepada evaluator lain.'], 403);
         }
 
         $validated = $request->validate([
@@ -266,7 +252,7 @@ class StandardisasiController extends Controller
         ]);
 
         $kolom = $validated['kolom'];
-        $rawNilai = $validated['nilai'];
+        $rawNilai = $validated['nilai'] ?? null;
         $assignedEvaluatorId = $item->evaluator_id ?? $user->id;
         $notes = $item->catatan_tidak_terpetakan ?? [];
 
@@ -326,7 +312,7 @@ class StandardisasiController extends Controller
         $this->standardizationService->syncEvaluatedRows($dataset);
 
         $waktu = now();
-        DashboardService::bumpCacheVersion();
+        DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
 
         return response()->json([
             'success' => true,
@@ -347,116 +333,126 @@ class StandardisasiController extends Controller
 
     public function bulkUpdateManual(Request $request, Dataset $dataset): RedirectResponse
     {
-        if (! $dataset->canBeEditedBy(auth()->user())) {
-            return back()->with('error', 'Akses Ditolak: Anda tidak berwenang mengubah data pada dataset ini.');
-        }
-
-        if ($dataset->isFinal()) {
-            return back()->with('error', 'Dataset sudah Final, tidak dapat diubah.');
-        }
-
+        $user = $request->user();
         $validated = $request->validate([
             'kolom' => ['required', 'string', 'in:kesesuaian_evaluasi,kualitas_laporan,ketepatan_waktu'],
             'nilai' => ['required', 'integer', 'in:1,2'],
             'cakupan' => ['nullable', 'string', 'in:semua_dievaluasi,belum_terisi'],
         ]);
 
-        $query = DataIklan::where('dataset_id', $dataset->id)
-            ->whereNotNull('hasil_evaluasi'); // Hanya baris yang dihitung/dievaluasi
-
-        if (($validated['cakupan'] ?? 'semua_dievaluasi') === 'belum_terisi') {
-            $query->whereNull($validated['kolom']);
-        }
-
-        $updatedIds = $query->pluck('id')->toArray();
-        $updatedCount = count($updatedIds);
-
-        if ($updatedCount > 0) {
-            $userId = auth()->id();
-            $autoEvalId = $userId ?? $dataset->uploaded_by;
-
-            DataIklan::whereIn('id', $updatedIds)->update([
-                $validated['kolom'] => $validated['nilai'],
-            ]);
-
-            $rawIds = DataIklan::whereIn('id', $updatedIds)->pluck('data_mentah_id')->filter()->toArray();
-            if (!empty($rawIds)) {
-                \App\Models\DataMentah::whereIn('id', $rawIds)->update([
-                    $validated['kolom'] => $validated['nilai'],
-                ]);
-                if ($autoEvalId) {
-                    \App\Models\DataMentah::whereIn('id', $rawIds)
-                        ->whereNull('evaluator_id')
-                        ->update(['evaluator_id' => $autoEvalId]);
-                    DataIklan::whereIn('id', $updatedIds)
-                        ->whereNull('evaluator_id')
-                        ->update(['evaluator_id' => $autoEvalId]);
-                }
+        return DB::transaction(function () use ($dataset, $user, $validated) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            if (! $dataset->canBeEditedBy($user) || $dataset->isFinal()) {
+                return back()->with('error', 'Akses Ditolak: Anda tidak berwenang mengubah dataset ini.');
             }
 
-            $this->standardizationService->syncEvaluatedRows($dataset);
+            $column = $validated['kolom'];
+            $updates = [$column => $validated['nilai']];
+            $query = $this->editableRows($dataset, $user)->whereNotNull('hasil_evaluasi');
+
+            if (($validated['cakupan'] ?? 'semua_dievaluasi') === 'belum_terisi') {
+                $query->whereNull($column);
+            }
+
+            $updatedCount = 0;
+            $query->chunkById(500, function ($rows) use ($dataset, $user, $updates, &$updatedCount) {
+                $ids = $rows->modelKeys();
+                $rawIds = $rows->pluck('data_mentah_id')->filter()->all();
+                $standardized = $dataset->dataIklan()->whereKey($ids);
+                $raw = $dataset->dataMentah()->whereKey($rawIds);
+
+                (clone $standardized)->update($updates);
+                (clone $raw)->update($updates);
+                $standardized->whereNull('evaluator_id')->update(['evaluator_id' => $user->id]);
+                $raw->whereNull('evaluator_id')->update(['evaluator_id' => $user->id]);
+
+                $updatedCount += count($ids);
+            });
+
+            if ($updatedCount > 0) {
+                $this->standardizationService->syncEvaluatedRows($dataset);
+                DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
+            }
+
+            return back()->with('status', "Berhasil mengisi massal {$updatedCount} baris pada kolom {$column} dengan kode {$validated['nilai']}.");
+        }, 3);
+    }
+
+    protected function editableRows(Dataset $dataset, User $user): Builder
+    {
+        $query = DataIklan::where('dataset_id', $dataset->id)->where('is_final', false);
+
+        if (! $user->isAdmin()) {
+            $query->where(function (Builder $row) use ($dataset, $user) {
+                $row->where('evaluator_id', $user->id);
+                if ($dataset->canBeEditedBy($user)) {
+                    $row->orWhereNull('evaluator_id');
+                }
+            });
         }
 
-        DashboardService::bumpCacheVersion();
-
-        return back()->with('status', "Berhasil mengisi massal {$updatedCount} baris pada kolom {$validated['kolom']} dengan kode {$validated['nilai']}.");
+        return $query;
     }
 
     public function saveMappingRule(Request $request, Dataset $dataset): RedirectResponse
     {
-        if (! $dataset->canBeEditedBy(auth()->user())) {
-            return back()->with('error', 'Akses Ditolak: Anda tidak berwenang mengubah aturan pemetaan dataset ini.');
-        }
-
-        if ($dataset->isFinal()) {
-            return back()->with('error', 'Dataset sudah Final, tidak dapat diubah.');
-        }
-
         $validated = $request->validate([
-            'kolom_sumber' => ['required', 'string'],
-            'nilai_sipt' => ['required', 'string'],
-            'kode' => ['required', 'string'],
-            'grup' => ['required', 'string'],
+            'kolom_sumber' => ['required', 'string', 'max:255'],
+            'nilai_sipt' => ['required', 'string', 'max:255'],
+            'kode' => ['required', 'string', 'regex:/^(?:[0-9]{1,5}|1_[12]|__new_upt__)$/'],
+            'grup' => ['required', 'string', 'max:255'],
         ]);
 
-        // Jika memilih opsi tambah UPT baru langsung ke Master Data UPT
-        if ($validated['grup'] === 'upt' && $validated['kode'] === '__new_upt__') {
-            $nextKode = ((int) Upt::max('kode')) + 1;
-            $namaUptBaru = trim($validated['nilai_sipt']);
-            $uptBaru = Upt::create([
-                'kode' => $nextKode,
-                'nama' => $namaUptBaru,
-            ]);
-            $kodeVal = (int) $uptBaru->kode;
-        } elseif (in_array($validated['kode'], ['1_1', '1_2'], true)) {
-            $kodeVal = $validated['kode'];
-        } else {
-            $kodeVal = (int) $validated['kode'];
-        }
+        return DB::transaction(function () use ($dataset, $validated) {
+            $dataset = Dataset::query()->lockForUpdate()->findOrFail($dataset->id);
+            if ($dataset->isFinal()) {
+                return back()->with('error', 'Dataset sudah Final, tidak dapat diubah.');
+            }
 
-        $this->standardizationService->saveMappingRule(
-            $validated['kolom_sumber'],
-            $validated['nilai_sipt'],
-            $kodeVal,
-            $validated['grup'],
-            $dataset
-        );
+            $code = $validated['kode'];
+            if ($code === '__new_upt__') {
+                if ($validated['grup'] !== 'upt') {
+                    return back()->withErrors(['kode' => 'Kode ini hanya berlaku untuk master UPT.']);
+                }
 
-        DashboardService::bumpCacheVersion();
+                $upt = Upt::create([
+                    'kode' => ((int) Upt::max('kode')) + 1,
+                    'nama' => trim($validated['nilai_sipt']),
+                ]);
+                $code = (int) $upt->kode;
+            } elseif (ctype_digit($code)) {
+                $code = (int) $code;
+            }
 
-        return back()->with('status', "Aturan pemetaan untuk '{$validated['nilai_sipt']}' berhasil disimpan dan diterapkan.");
+            $this->standardizationService->saveMappingRule(
+                $validated['kolom_sumber'],
+                $validated['nilai_sipt'],
+                $code,
+                $validated['grup'],
+                $dataset
+            );
+
+            DB::afterCommit(fn () => DashboardService::bumpCacheVersion());
+
+            return back()->with('status', "Aturan pemetaan untuk '{$validated['nilai_sipt']}' berhasil disimpan dan diterapkan.");
+        }, 3);
     }
 
     public function simpanFinal(Dataset $dataset): RedirectResponse
     {
-        if (! $dataset->canBeEditedBy(auth()->user())) {
+        $user = auth()->user();
+        if (! $dataset->canBeEditedBy($user) && ! ($dataset->isFinal() && $dataset->canBeManagedBy($user))) {
             return back()->with('error', 'Akses Ditolak: Anda hanya berwenang memfinalkan dataset milik Anda sendiri.');
         }
 
         try {
             $result = $this->standardizationService->finalizeDataset($dataset);
-            DashboardService::bumpCacheVersion();
+        } catch (DomainException $e) {
+            return back()->with('error', 'Gagal menyimpan final: '.$e->getMessage());
+        }
 
+        if (! $result['already_final']) {
+            DashboardService::bumpCacheVersion();
             AuditLogger::log(
                 'dataset.finalized',
                 "Memfinalkan dataset '{$dataset->nama_file_asli}' ({$result['total']} baris data, No. {$result['start_no']} s.d. {$result['end_no']}).",
@@ -464,12 +460,10 @@ class StandardisasiController extends Controller
                 $dataset,
                 ['total' => $result['total'], 'start_no' => $result['start_no'], 'end_no' => $result['end_no']]
             );
-
-            return redirect()->route('dataset.show', $dataset)
-                ->with('status', "Dataset berhasil difinalkan! Nomor resmi telah diterbitkan dari No. {$result['start_no']} s.d. {$result['end_no']} ({$result['total']} baris data).");
-        } catch (Exception $e) {
-            return back()->with('error', 'Gagal menyimpan final: '.$e->getMessage());
         }
+
+        return redirect()->route('dataset.show', $dataset)
+            ->with('status', "Dataset Final dengan nomor resmi No. {$result['start_no']} s.d. {$result['end_no']} ({$result['total']} baris data).");
     }
 
     public function export(Dataset $dataset, Request $request): StreamedResponse
