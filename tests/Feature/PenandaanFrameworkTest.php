@@ -56,10 +56,10 @@ class PenandaanFrameworkTest extends TestCase
     public function test_admin_dapat_mengakses_modul_iklan_dan_modul_penandaan(): void
     {
         // Akses modul penandaan
-        $this->actingAs($this->admin)->get(route('penandaan.dashboard'))->assertOk()->assertSee('Framework Modul Pengawasan Penandaan Aktif');
-        $this->actingAs($this->admin)->get(route('penandaan.dataset.index'))->assertOk()->assertSee('Kelola Dataset Penandaan');
+        $this->actingAs($this->admin)->get(route('penandaan.dashboard'))->assertOk()->assertSee('Tren Hasil Pengawasan');
+        $this->actingAs($this->admin)->get(route('penandaan.dataset.index'))->assertOk()->assertSee('Dataset Pengawasan Penandaan SIPT');
         $this->actingAs($this->admin)->get(route('penandaan.standarisasi.index'))->assertOk()->assertSee('Standarisasi Data Penandaan');
-        $this->actingAs($this->admin)->get(route('penandaan.rekap.index'))->assertOk()->assertSee('Rekap Evaluasi Penandaan');
+        $this->actingAs($this->admin)->get(route('penandaan.rekap.index'))->assertOk()->assertSee('Rekap Data Pengawasan Penandaan');
 
         // Akses modul iklan
         $this->actingAs($this->admin)->get(route('dashboard'))->assertOk();
@@ -191,10 +191,32 @@ class PenandaanFrameworkTest extends TestCase
         // Sidebar admin_penandaan menampilkan menu admin penandaan dan menyembunyikan rute iklan
         $sidebarResponse = $this->actingAs($this->adminPenandaan)->get(route('penandaan.dashboard'));
         $sidebarResponse->assertSee('Menu Admin Penandaan');
-        $sidebarResponse->assertSee(route('penandaan.admin.kamus-kategori.index'));
-        $sidebarResponse->assertSee(route('penandaan.admin.aturan-standarisasi.index'));
+        $sidebarResponse->assertDontSee(route('penandaan.admin.kamus-kategori.index'));
+        $sidebarResponse->assertDontSee(route('penandaan.admin.target-iku.index'));
+        $sidebarResponse->assertDontSee(route('penandaan.admin.aturan-standarisasi.index'));
+        $sidebarResponse->assertDontSee(route('penandaan.admin.pengguna.index'));
         $sidebarResponse->assertDontSee(route('dataset.index'));
         $sidebarResponse->assertDontSee(route('kamus-kode.index'));
+    }
+
+    public function test_admin_can_manage_targets_and_category_aliases(): void
+    {
+        $target = route('penandaan.admin.target-iku.store');
+        $alias = route('penandaan.admin.kamus-kategori.store');
+        $this->actingAs($this->evaluatorPenandaan)->post($target)->assertForbidden();
+        $this->post($alias)->assertForbidden();
+        $this->actingAs($this->adminPenandaan);
+        foreach ([10, 20] as $value) {
+            $this->post($target, ['tahun' => 2026, 'indikator' => 'Jumlah', 'target' => $value, 'satuan' => 'sampel'])
+                ->assertSessionHasNoErrors();
+        }
+        $this->assertDatabaseCount('penandaan_targets', 1);
+        $this->assertDatabaseHas('penandaan_targets', ['target' => 20]);
+        $this->post($alias, ['alias' => 'Contoh  SIPT', 'kategori' => 'Mayor'])->assertSessionHasNoErrors();
+        $this->get($alias)->assertOk()->assertSee('contoh sipt');
+        $id = \Illuminate\Support\Facades\DB::table('penandaan_categories')->value('id');
+        $this->delete(route('penandaan.admin.kamus-kategori.destroy', $id))->assertRedirect();
+        $this->assertDatabaseCount('penandaan_categories', 0);
     }
 
     public function test_evaluator_ditolak_mengakses_laman_admin_penandaan(): void
